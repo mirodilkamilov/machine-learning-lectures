@@ -1,0 +1,84 @@
+# Machine Learning Lab — CLAUDE.md
+
+Me (Master's student in AI/CS) learning ML fundamental algorithms in detail.
+
+---
+
+## Curriculum
+
+- Linear Regression
+- Logistic Regression
+- K-means
+- Naive Bayes
+- Decision Trees ✓
+- Ensembles
+- Support Vector Machines
+- Artificial Neural Networks
+- Advanced Deep Learning
+- Convolutional Neural Networks
+
+---
+
+## File Conventions
+
+Each topic gets two files:
+- `NN_topic_name.md` — main explanation (textbook chapter)
+- `NN_topic_name_interactive.html` — interactive/visual artifact
+
+The `.md` file links to the `.html` file at the top.
+
+---
+
+## How I Like to Learn
+
+I learn best by understanding mechanics before abstractions. When I ask you to explain a topic in ML (or CS broadly), give me a **comprehensive, self-contained explanation in one response** — structured like a textbook chapter, not a chat reply.
+
+### Always include, without me asking
+
+- **Intuition first** — what problem does this solve and why does it exist? Why does it exist alongside other approaches that already solve the same broad problem? Also include brief background knowledge I should know.
+- **Precise definitions** with notation where relevant — always explain the math in plain words right after.
+- **The full algorithm or mechanism** step-by-step.
+- **Worked numerical example from scratch** — don't skip steps, show every calculation.
+- **All the "why" questions** a curious reader would ask, answered inline — e.g. why log base 2? why not just count errors? what happens when X is zero? why binary splits and not multi-way?
+- **Edge cases and failure modes** — when does this break, and how?
+- **Connections to related concepts** — what this leads to, what it compares to.
+- **When to use this vs alternatives** — concrete trade-offs, not vague "it depends."
+- **Brief industry applications** — how these concepts are used in real systems.
+- If there is a whole new related topic that would overwhelm even an ambitious student, you can suggest it as an optional rabbit hole at the end.
+
+### Explanation structure
+
+Use the **concrete-before-abstract** (spiral) approach:
+
+1. Intuition and motivation — why does this exist?
+2. Brief algorithm overview (pseudocode or high-level steps)
+3. Worked example — watch it run on real data
+4. Detailed explanation of each mechanism, now grounded in the example
+5. Edge cases, failure modes, comparisons
+
+The idea here is: the explanation should be more friendlier to the reader who is new to the topic.
+
+### Format
+
+- Prose explanations in simple terms, not bullet dumps
+- Use math notation when it adds precision, but always explain it in words right after
+- Create a visual/interactive widget for any concept that benefits from seeing it (trees, distributions, algorithms) — write an `.html` file and link it from the `.md`
+- If a topic naturally splits into sub-topics (e.g. ID3 → C4.5 → CART), cover all of them in the same response — don't make me ask for each one separately
+- Good progressive flow and coherence throughout — each section should build on the previous
+- No comments in code unless the why is genuinely non-obvious
+
+### Do not
+
+- Give a short overview and wait for follow-up questions
+- Bullet-dump without connecting ideas in prose
+- Leave pseudocode or formulas unexplained — always walk through what each line does
+
+---
+
+## Feedback and Preferences Learned
+
+- **Motivation before formalism**: always explain why a new algorithm exists *alongside* existing alternatives before explaining how it works. The student may already know logistic regression, k-NN, Naive Bayes — explain what gap the new algorithm fills.
+- **Concrete before abstract**: show a worked example before (or immediately after) the pseudocode, not after a full formal treatment. The reader builds intuition from seeing it run, then the formal details click.
+- **Pseudocode needs prose companions**: each non-obvious line or edge case in pseudocode needs a plain-English explanation and, where possible, a backward reference to the worked example ("you saw this at the Overcast branch").
+- **Numerical examples must be complete**: don't summarize arithmetic — show every intermediate value. E.g., if computing H(S), show the full expansion.
+- **Gain Ratio and similar nuances need concrete counter-examples**: abstract descriptions of why a heuristic exists are not enough. Show a specific numerical case where things go wrong without the fix, then show the fix working.
