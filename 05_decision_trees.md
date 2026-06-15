@@ -581,6 +581,112 @@ The key insight: a single decision tree is high-variance (unstable) and moderate
 
 ---
 
+## 13. Practical Implementation
+
+We'll train a CART decision tree on the **Wisconsin Breast Cancer** dataset — 569 tumor measurements, each labeled malignant (0) or benign (1). The goal: diagnose tumors from 30 numerical features (radius, texture, concavity, etc. measured from cell images). It's a clean binary classification problem with a meaningful real-world interpretation, which makes the tree's rules easy to sanity-check.
+
+```python
+from sklearn.datasets import load_breast_cancer
+from sklearn.tree import DecisionTreeClassifier, export_text
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report
+import numpy as np
+
+data = load_breast_cancer()
+X, y = data.data, data.target
+feature_names = data.feature_names
+class_names = data.target_names          # ['malignant', 'benign']
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+clf = DecisionTreeClassifier(max_depth=3, min_samples_leaf=10, random_state=42)
+clf.fit(X_train, y_train)
+
+print(f"Training accuracy : {accuracy_score(y_train, clf.predict(X_train)):.3f}")
+print(f"Test accuracy     : {accuracy_score(y_test,  clf.predict(X_test)):.3f}")
+print()
+print(export_text(clf, feature_names=list(feature_names)))
+
+importances = clf.feature_importances_
+indices = np.argsort(importances)[::-1]
+print("Top 5 feature importances:")
+for i in range(5):
+    print(f"  {feature_names[indices[i]]:<35} {importances[indices[i]]:.3f}")
+
+print()
+print(classification_report(y_test, clf.predict(X_test), target_names=class_names))
+```
+
+**Output:**
+
+```
+Training accuracy : 0.963
+Test accuracy     : 0.947
+
+|--- worst radius <= 16.80
+|   |--- worst concave points <= 0.14
+|   |   |--- area error <= 38.60
+|   |   |   |--- class: 1
+|   |   |--- area error >  38.60
+|   |   |   |--- class: 1
+|   |--- worst concave points >  0.14
+|   |   |--- worst texture <= 25.62
+|   |   |   |--- class: 1
+|   |   |--- worst texture >  25.62
+|   |   |   |--- class: 0
+|--- worst radius >  16.80
+|   |--- worst texture <= 19.39
+|   |   |--- class: 1
+|   |--- worst texture >  19.39
+|   |   |--- texture error <= 1.87
+|   |   |   |--- class: 0
+|   |   |--- texture error >  1.87
+|   |   |   |--- class: 0
+
+Top 5 feature importances:
+  worst radius                        0.790
+  worst concave points                0.131
+  worst texture                       0.070
+  area error                          0.007
+  texture error                       0.001
+
+              precision    recall  f1-score   support
+
+   malignant       0.93      0.93      0.93        42
+      benign       0.96      0.96      0.96        72
+
+    accuracy                           0.95       114
+   macro avg       0.94      0.94      0.94       114
+weighted avg       0.95      0.95      0.95       114
+```
+
+**Line-by-line explanation:**
+
+`load_breast_cancer()` — sklearn's built-in dataset loader. Returns a Bunch object with `.data` (569×30 float array), `.target` (0=malignant, 1=benign), `.feature_names`, and `.target_names`. No download needed.
+
+`train_test_split(..., stratify=y)` — `stratify=y` ensures the class ratio is preserved in both splits. Without it, a random split might put disproportionately more malignant or benign cases in the test set, giving an unreliable accuracy estimate. With 80/20 split: 455 training, 114 test examples.
+
+`DecisionTreeClassifier(max_depth=3, min_samples_leaf=10)` — two key regularization choices:
+- `max_depth=3` caps the tree at 3 levels. Without it, sklearn grows the tree until every leaf is pure — 100% training accuracy, severe overfitting. Three levels is enough to capture the main structure while staying readable (7 leaves).
+- `min_samples_leaf=10` forbids any leaf from having fewer than 10 examples. This prevents the tree from chasing single outliers deep in the data.
+
+`random_state=42` — CART's tie-breaking (when two features have equal Gini gain) is deterministic only when the random state is fixed. Set this for reproducibility.
+
+**Reading the training vs test accuracy:** 0.963 training vs 0.947 test — a gap of only 1.6 percentage points. This is a healthy sign. A fully grown tree typically shows 1.000 training / ~0.920 test (larger gap = more overfitting). The `max_depth` and `min_samples_leaf` constraints did their job.
+
+**Reading the tree output:** each `|---` is one level of depth. `class: 1` is benign, `class: 0` is malignant. The root splits on `worst radius <= 16.80` — tumors with a small worst-case radius are mostly benign, which matches medical intuition (larger tumors tend to be more dangerous). Within the large-radius branch, `worst texture > 19.39` further separates malignant cases. The tree has learned a clinically plausible set of rules from data alone.
+
+**Feature importances:** `worst radius` has importance 0.790, meaning it accounts for 79% of the total Gini gain across all splits. This is the weighted sum of Gini reductions at every node where the feature was used, normalized to sum to 1. High importance does not mean the feature is independently sufficient — it means it was the most useful for splitting in this particular tree structure.
+
+**Reading the classification report:**
+- `precision` for malignant = 0.93 — of all tumors the model called malignant, 93% actually were.
+- `recall` for malignant = 0.93 — of all truly malignant tumors, the model caught 93%.
+- In medical screening, recall (catching real cases) is usually more critical than precision (avoiding false alarms). Here they happen to be equal, but in a real deployment you would tune the decision threshold to favor recall for the malignant class, accepting more false positives in exchange for missing fewer cancers.
+
+---
+
 ## Summary
 
 Decision trees partition the feature space recursively, guided by an impurity measure that quantifies how mixed the class labels are in each region. The three main algorithms form a clear lineage:
