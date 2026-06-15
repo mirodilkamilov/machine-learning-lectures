@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Decision Trees – Interactive Visualizer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e0e0e0; min-height: 100vh; }
+
+  h1 { text-align: center; padding: 24px 0 8px; font-size: 1.6rem; color: #fff; letter-spacing: -0.5px; }
+  .subtitle { text-align: center; color: #888; margin-bottom: 20px; font-size: 0.9rem; }
+
+  /* Tabs */
+  .tabs { display: flex; justify-content: center; gap: 4px; margin-bottom: 24px; }
+  .tab { padding: 8px 20px; border-radius: 20px; cursor: pointer; font-size: 0.85rem; background: #1e2030; color: #888; border: 1px solid #2a2d40; transition: all 0.2s; }
+  .tab.active { background: #3b5bdb; color: #fff; border-color: #3b5bdb; }
+  .tab:hover:not(.active) { background: #252840; color: #ccc; }
+
+  .panel { display: none; padding: 0 24px 32px; max-width: 960px; margin: 0 auto; }
+  .panel.active { display: block; }
+
+  /* Dataset table */
+  .dataset-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  .dataset-table th { background: #1e2030; color: #aaa; padding: 8px 12px; text-align: left; border-bottom: 1px solid #2a2d40; }
+  .dataset-table td { padding: 7px 12px; border-bottom: 1px solid #1e2030; }
+  .dataset-table tr:hover { background: #1a1d2e; }
+  .yes { color: #69db7c; font-weight: 600; }
+  .no  { color: #ff6b6b; font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; }
+  .badge.yes { background: #1a3a22; color: #69db7c; }
+  .badge.no  { background: #3a1a1a; color: #ff6b6b; }
+
+  /* Tree SVG panel */
+  #tree-svg { width: 100%; height: 400px; display: block; }
+
+  .node-decision { fill: #1e3a8a; stroke: #3b5bdb; stroke-width: 2; }
+  .node-yes      { fill: #1a3a22; stroke: #69db7c; stroke-width: 2; }
+  .node-no       { fill: #3a1a1a; stroke: #ff6b6b; stroke-width: 2; }
+  .node-decision.highlighted { fill: #2d4fc0; stroke: #7c9fff; stroke-width: 3; }
+  .node-yes.highlighted      { fill: #2a5c38; stroke: #a8ffb4; stroke-width: 3; }
+  .node-no.highlighted       { fill: #5c2a2a; stroke: #ffaaaa; stroke-width: 3; }
+
+  .edge { stroke: #3a3d56; stroke-width: 1.5; fill: none; }
+  .edge.highlighted { stroke: #7c9fff; stroke-width: 2.5; }
+
+  .node-label { fill: #e0e0e0; font-size: 13px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+  .node-label.leaf-yes { fill: #69db7c; font-size: 14px; }
+  .node-label.leaf-no  { fill: #ff6b6b; font-size: 14px; }
+  .edge-label { fill: #aaa; font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
+  .entropy-label { fill: #888; font-size: 10px; text-anchor: middle; dominant-baseline: middle; }
+
+  .clickable { cursor: pointer; }
+
+  /* Info panel */
+  #info-panel { background: #1e2030; border: 1px solid #2a2d40; border-radius: 10px; padding: 18px 22px; margin-top: 16px; min-height: 80px; transition: all 0.3s; }
+  #info-panel h3 { font-size: 0.95rem; color: #a5b4fc; margin-bottom: 10px; }
+  #info-panel p  { font-size: 0.85rem; color: #ccc; line-height: 1.6; margin-bottom: 6px; }
+
+  .ig-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: 0.83rem; }
+  .ig-label { width: 100px; color: #aaa; }
+  .ig-bar-bg { flex: 1; height: 8px; background: #2a2d40; border-radius: 4px; overflow: hidden; }
+  .ig-bar { height: 100%; border-radius: 4px; transition: width 0.4s; }
+  .ig-bar.winner { background: #3b5bdb; }
+  .ig-bar.other  { background: #4a4d66; }
+  .ig-value { width: 50px; text-align: right; color: #aaa; font-size: 0.8rem; }
+  .winner-badge { font-size: 0.75rem; color: #a5b4fc; background: #1e2a5e; padding: 1px 6px; border-radius: 6px; }
+
+  /* Predict panel */
+  .predict-form { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group label { font-size: 0.8rem; color: #aaa; text-transform: uppercase; letter-spacing: 0.5px; }
+  .form-group select { background: #1e2030; color: #e0e0e0; border: 1px solid #3a3d56; border-radius: 6px; padding: 7px 12px; font-size: 0.9rem; cursor: pointer; }
+  .predict-btn { padding: 10px 28px; background: #3b5bdb; color: #fff; border: none; border-radius: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background 0.2s; align-self: flex-end; }
+  .predict-btn:hover { background: #4c6ef5; }
+  #predict-result { background: #1e2030; border: 1px solid #2a2d40; border-radius: 10px; padding: 16px 20px; font-size: 0.88rem; }
+  #predict-result .path-step { color: #a5b4fc; margin: 4px 0; }
+  #predict-result .final { font-size: 1.1rem; font-weight: 700; margin-top: 10px; }
+
+  /* Entropy panel */
+  #entropy-canvas { display: block; margin: 0 auto; }
+  .entropy-controls { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 16px; }
+  .entropy-controls label { font-size: 0.85rem; color: #aaa; }
+  .entropy-controls input[type=range] { width: 320px; accent-color: #3b5bdb; }
+  #entropy-display { font-size: 1.3rem; font-weight: 700; color: #a5b4fc; margin-top: 4px; }
+  #entropy-formula { font-size: 0.85rem; color: #888; }
+  .canvas-container { position: relative; width: 600px; margin: 0 auto; }
+</style>
+</head>
+<body>
+
+<h1>Decision Trees</h1>
+<p class="subtitle">ID3 on the Play Tennis dataset — click nodes to see the calculation, predict with your own values</p>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('dataset')">Dataset</div>
+  <div class="tab" onclick="showTab('tree')">Tree & Calculations</div>
+  <div class="tab" onclick="showTab('predict')">Predict</div>
+  <div class="tab" onclick="showTab('entropy')">Entropy Explorer</div>
+</div>
+
+<!-- DATASET PANEL -->
+<div class="panel active" id="panel-dataset">
+  <p style="margin-bottom:12px;color:#888;font-size:0.85rem;">14 training examples with 4 categorical features. The goal: predict whether to play tennis.</p>
+  <table class="dataset-table">
+    <thead>
+      <tr><th>Day</th><th>Outlook</th><th>Temperature</th><th>Humidity</th><th>Wind</th><th>Play Tennis?</th></tr>
+    </thead>
+    <tbody id="dataset-tbody"></tbody>
+  </table>
+  <p style="margin-top:12px;color:#888;font-size:0.82rem;">9 <span class="yes">Yes</span> &nbsp;|&nbsp; 5 <span class="no">No</span> &nbsp;|&nbsp; H(S) = <strong>0.940</strong> bits</p>
+</div>
+
+<!-- TREE PANEL -->
+<div class="panel" id="panel-tree">
+  <p style="margin-bottom:12px;color:#888;font-size:0.85rem;">Click any decision node (blue) to see why that feature was chosen. Hover for entropy at each node.</p>
+  <svg id="tree-svg" viewBox="0 0 820 380" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="info-panel">
+    <p style="color:#666;">← Click a blue decision node to see information gain calculations</p>
+  </div>
+</div>
+
+<!-- PREDICT PANEL -->
+<div class="panel" id="panel-predict">
+  <p style="margin-bottom:16px;color:#888;font-size:0.85rem;">Select weather conditions and trace the tree's decision path.</p>
+  <div class="predict-form">
+    <div class="form-group">
+      <label>Outlook</label>
+      <select id="p-outlook">
+        <option value="Sunny">Sunny</option>
+        <option value="Overcast">Overcast</option>
+        <option value="Rain">Rain</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Temperature</label>
+      <select id="p-temp">
+        <option value="Hot">Hot</option>
+        <option value="Mild">Mild</option>
+        <option value="Cool">Cool</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Humidity</label>
+      <select id="p-humidity">
+        <option value="High">High</option>
+        <option value="Normal">Normal</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Wind</label>
+      <select id="p-wind">
+        <option value="Weak">Weak</option>
+        <option value="Strong">Strong</option>
+      </select>
+    </div>
+    <button class="predict-btn" onclick="predict()">Predict →</button>
+  </div>
+  <div id="predict-result">
+    <p style="color:#666;">Select values above and click Predict.</p>
+  </div>
+  <svg id="predict-svg" viewBox="0 0 820 380" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:360px;margin-top:20px;display:block;"></svg>
+</div>
+
+<!-- ENTROPY PANEL -->
+<div class="panel" id="panel-entropy">
+  <p style="margin-bottom:16px;color:#888;font-size:0.85rem;">Binary entropy H(p) = −p·log₂(p) − (1−p)·log₂(1−p). Drag the slider to see how entropy changes with class balance.</p>
+  <div class="canvas-container">
+    <canvas id="entropy-canvas" width="600" height="280"></canvas>
+  </div>
+  <div class="entropy-controls">
+    <label>Proportion of positive class: <strong id="p-value">0.50</strong></label>
+    <input type="range" id="entropy-slider" min="0" max="100" value="50" oninput="updateEntropy()">
+    <div id="entropy-display">H(0.50) = 1.000 bits</div>
+    <div id="entropy-formula">−0.500 × log₂(0.500) − 0.500 × log₂(0.500)</div>
+    <div style="margin-top:16px;font-size:0.83rem;color:#888;max-width:560px;text-align:center;line-height:1.7;">
+      <strong style="color:#a5b4fc;">Key insight:</strong> Entropy is 0 when one class dominates completely (no uncertainty),
+      and maximum (1 bit for binary) when classes are perfectly balanced (maximum uncertainty).
+      A split is good when it takes a high-entropy parent and creates low-entropy children.
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Dataset ──────────────────────────────────────────────────────────────────
+const DATA = [
+  {day:'D1',  outlook:'Sunny',    temp:'Hot',  humidity:'High',   wind:'Weak',   play:'No'},
+  {day:'D2',  outlook:'Sunny',    temp:'Hot',  humidity:'High',   wind:'Strong', play:'No'},
+  {day:'D3',  outlook:'Overcast', temp:'Hot',  humidity:'High',   wind:'Weak',   play:'Yes'},
+  {day:'D4',  outlook:'Rain',     temp:'Mild', humidity:'High',   wind:'Weak',   play:'Yes'},
+  {day:'D5',  outlook:'Rain',     temp:'Cool', humidity:'Normal', wind:'Weak',   play:'Yes'},
+  {day:'D6',  outlook:'Rain',     temp:'Cool', humidity:'Normal', wind:'Strong', play:'No'},
+  {day:'D7',  outlook:'Overcast', temp:'Cool', humidity:'Normal', wind:'Strong', play:'Yes'},
+  {day:'D8',  outlook:'Sunny',    temp:'Mild', humidity:'High',   wind:'Weak',   play:'No'},
+  {day:'D9',  outlook:'Sunny',    temp:'Cool', humidity:'Normal', wind:'Weak',   play:'Yes'},
+  {day:'D10', outlook:'Rain',     temp:'Mild', humidity:'Normal', wind:'Weak',   play:'Yes'},
+  {day:'D11', outlook:'Sunny',    temp:'Mild', humidity:'Normal', wind:'Strong', play:'Yes'},
+  {day:'D12', outlook:'Overcast', temp:'Mild', humidity:'High',   wind:'Strong', play:'Yes'},
+  {day:'D13', outlook:'Overcast', temp:'Hot',  humidity:'Normal', wind:'Weak',   play:'Yes'},
+  {day:'D14', outlook:'Rain',     temp:'Mild', humidity:'High',   wind:'Strong', play:'No'},
+];
+
+// Populate dataset table
+const tbody = document.getElementById('dataset-tbody');
+DATA.forEach(d => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td>${d.day}</td>
+    <td>${d.outlook}</td>
+    <td>${d.temp}</td>
+    <td>${d.humidity}</td>
+    <td>${d.wind}</td>
+    <td><span class="badge ${d.play.toLowerCase()}">${d.play}</span></td>
+  `;
+  tbody.appendChild(tr);
+});
+
+// ─── Tab switching ─────────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['dataset','tree','predict','entropy'][i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  if (name === 'tree') drawTree('tree-svg', null);
+  if (name === 'predict') drawTree('predict-svg', null);
+  if (name === 'entropy') drawEntropyPlot();
+}
+
+// ─── Tree layout ───────────────────────────────────────────────────────────────
+// Node positions in SVG viewBox 820×380
+const NODES = {
+  outlook:   { x: 410, y: 52,  type: 'decision', label: 'Outlook?' },
+  humidity:  { x: 155, y: 175, type: 'decision', label: 'Humidity?' },
+  overcast:  { x: 410, y: 175, type: 'yes',      label: 'YES' },
+  wind:      { x: 665, y: 175, type: 'decision', label: 'Wind?' },
+  hum_high:  { x: 72,  y: 308, type: 'no',       label: 'NO'  },
+  hum_norm:  { x: 238, y: 308, type: 'yes',      label: 'YES' },
+  wind_weak: { x: 582, y: 308, type: 'yes',      label: 'YES' },
+  wind_str:  { x: 748, y: 308, type: 'no',       label: 'NO'  },
+};
+
+const EDGES = [
+  { from:'outlook',  to:'humidity',  label:'Sunny' },
+  { from:'outlook',  to:'overcast',  label:'Overcast' },
+  { from:'outlook',  to:'wind',      label:'Rain' },
+  { from:'humidity', to:'hum_high',  label:'High' },
+  { from:'humidity', to:'hum_norm',  label:'Normal' },
+  { from:'wind',     to:'wind_weak', label:'Weak' },
+  { from:'wind',     to:'wind_str',  label:'Strong' },
+];
+
+const NODE_W = 110, NODE_H = 34;
+
+// Pre-computed info for click panels
+const NODE_INFO = {
+  outlook: {
+    title: 'Why split on Outlook? (Root)',
+    subset: 'Full dataset S: 9 Yes, 5 No — H(S) = 0.940 bits',
+    igs: [
+      { label: 'Outlook',     ig: 0.246, winner: true  },
+      { label: 'Humidity',    ig: 0.151, winner: false },
+      { label: 'Wind',        ig: 0.048, winner: false },
+      { label: 'Temperature', ig: 0.029, winner: false },
+    ],
+    detail: 'Overcast branch is instantly pure (H=0). Sunny and Rain branches have entropy 0.971 each, but the Overcast purity more than compensates. No other feature comes close to 0.246.'
+  },
+  humidity: {
+    title: 'Why split on Humidity? (Sunny branch)',
+    subset: 'Sunny subset {D1,D2,D8,D9,D11}: 2 Yes, 3 No — H = 0.971 bits',
+    igs: [
+      { label: 'Humidity',    ig: 0.971, winner: true  },
+      { label: 'Temperature', ig: 0.571, winner: false },
+      { label: 'Wind',        ig: 0.020, winner: false },
+    ],
+    detail: 'Splitting on Humidity creates two perfectly pure children: High→{D1,D2,D8}=all No, Normal→{D9,D11}=all Yes. This is a perfect split (IG = full entropy of subset).'
+  },
+  wind: {
+    title: 'Why split on Wind? (Rain branch)',
+    subset: 'Rain subset {D4,D5,D6,D10,D14}: 3 Yes, 2 No — H = 0.971 bits',
+    igs: [
+      { label: 'Wind',        ig: 0.971, winner: true  },
+      { label: 'Temperature', ig: 0.020, winner: false },
+      { label: 'Humidity',    ig: 0.020, winner: false },
+    ],
+    detail: 'Wind also gives a perfect split: Weak→{D4,D5,D10}=all Yes, Strong→{D6,D14}=all No. Temperature and Humidity are essentially uninformative here.'
+  },
+};
+
+function drawTree(svgId, highlightPath) {
+  const svg = document.getElementById(svgId);
+  svg.innerHTML = '';
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs) => {
+    const el = document.createElementNS(ns, tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    return el;
+  };
+
+  // Edges
+  EDGES.forEach(e => {
+    const s = NODES[e.from], t = NODES[e.to];
+    const highlight = highlightPath && highlightPath.edges && highlightPath.edges.includes(e.from + '-' + e.to);
+    const line = mk('line', {
+      x1: s.x, y1: s.y + NODE_H/2,
+      x2: t.x, y2: t.y - NODE_H/2,
+      class: 'edge' + (highlight ? ' highlighted' : ''),
+    });
+    svg.appendChild(line);
+
+    // Edge label
+    const mx = (s.x + t.x) / 2 + (e.to === 'humidity' ? -14 : e.to === 'wind' ? 14 : 0);
+    const my = (s.y + NODE_H/2 + t.y - NODE_H/2) / 2;
+    const lbl = mk('text', { x: mx, y: my, class: 'edge-label' });
+    lbl.textContent = e.label;
+    svg.appendChild(lbl);
+  });
+
+  // Entropy sub-labels
+  const ENTROPIES = {
+    outlook: '0.940', humidity: '0.971', wind: '0.971',
+    overcast: 'H=0', hum_high: 'H=0', hum_norm: 'H=0',
+    wind_weak: 'H=0', wind_str: 'H=0',
+  };
+
+  // Nodes
+  Object.entries(NODES).forEach(([id, n]) => {
+    const isDecision = n.type === 'decision';
+    const highlight = highlightPath && highlightPath.nodes && highlightPath.nodes.includes(id);
+    const cls = `node-${n.type}${highlight ? ' highlighted' : ''}`;
+
+    const rx = mk('rect', {
+      x: n.x - NODE_W/2, y: n.y - NODE_H/2,
+      width: NODE_W, height: NODE_H,
+      rx: 8,
+      class: cls + (isDecision ? ' clickable' : ''),
+    });
+    if (isDecision && svgId === 'tree-svg') {
+      rx.addEventListener('click', () => showNodeInfo(id));
+    }
+    svg.appendChild(rx);
+
+    const lbl = mk('text', {
+      x: n.x, y: n.y,
+      class: 'node-label' + (n.type !== 'decision' ? ` leaf-${n.type}` : ''),
+    });
+    lbl.textContent = n.label;
+    if (isDecision && svgId === 'tree-svg') {
+      lbl.style.cursor = 'pointer';
+      lbl.addEventListener('click', () => showNodeInfo(id));
+    }
+    svg.appendChild(lbl);
+
+    // Entropy annotation
+    if (ENTROPIES[id] && isDecision) {
+      const el = mk('text', { x: n.x, y: n.y + NODE_H/2 + 13, class: 'entropy-label' });
+      el.textContent = 'H = ' + ENTROPIES[id];
+      svg.appendChild(el);
+    }
+  });
+}
+
+function showNodeInfo(nodeId) {
+  const info = NODE_INFO[nodeId];
+  if (!info) return;
+  const maxIG = Math.max(...info.igs.map(x => x.ig));
+  let html = `<h3>${info.title}</h3>`;
+  html += `<p style="color:#aaa;margin-bottom:10px">${info.subset}</p>`;
+  html += `<div style="margin-bottom:10px">`;
+  info.igs.forEach(row => {
+    const pct = (row.ig / maxIG * 100).toFixed(0);
+    html += `<div class="ig-row">
+      <span class="ig-label">${row.label}</span>
+      <div class="ig-bar-bg"><div class="ig-bar ${row.winner ? 'winner' : 'other'}" style="width:${pct}%"></div></div>
+      <span class="ig-value">${row.ig.toFixed(3)}</span>
+      ${row.winner ? '<span class="winner-badge">✓ chosen</span>' : ''}
+    </div>`;
+  });
+  html += `</div><p style="color:#888;font-size:0.82rem">${info.detail}</p>`;
+  document.getElementById('info-panel').innerHTML = html;
+
+  // Highlight the clicked node
+  drawTree('tree-svg', null);
+  // Re-highlight with border effect (re-draw with selection)
+  drawTreeHighlightNode('tree-svg', nodeId);
+}
+
+function drawTreeHighlightNode(svgId, nodeId) {
+  // Re-draw with the selected node having a glow
+  const svg = document.getElementById(svgId);
+  // Find the rect for that node and update class
+  const rects = svg.querySelectorAll('rect');
+  rects.forEach(r => {
+    const x = parseFloat(r.getAttribute('x')) + NODE_W/2;
+    const y = parseFloat(r.getAttribute('y')) + NODE_H/2;
+    // Match by position
+    Object.entries(NODES).forEach(([id, n]) => {
+      if (Math.abs(n.x - x) < 1 && Math.abs(n.y - y) < 1 && id === nodeId) {
+        r.setAttribute('class', r.getAttribute('class').replace(/\bhighlighted\b/, '') + ' highlighted');
+      }
+    });
+  });
+}
+
+// ─── Predict ───────────────────────────────────────────────────────────────────
+function predict() {
+  const outlook  = document.getElementById('p-outlook').value;
+  const humidity = document.getElementById('p-humidity').value;
+  const wind     = document.getElementById('p-wind').value;
+
+  let steps = [], result, nodes = ['outlook'], edges = [];
+
+  steps.push(`<span class="path-step">1. Outlook = <strong>${outlook}</strong></span>`);
+
+  if (outlook === 'Overcast') {
+    result = 'Yes';
+    nodes.push('overcast');
+    edges.push('outlook-overcast');
+    steps.push(`<span class="path-step">→ Outlook is Overcast → always play (pure leaf, 4/4 examples)</span>`);
+  } else if (outlook === 'Sunny') {
+    nodes.push('humidity');
+    edges.push('outlook-humidity');
+    steps.push(`<span class="path-step">2. Humidity = <strong>${humidity}</strong></span>`);
+    if (humidity === 'High') {
+      result = 'No';
+      nodes.push('hum_high');
+      edges.push('humidity-hum_high');
+      steps.push(`<span class="path-step">→ Sunny + High Humidity → never play (pure leaf, 3/3 examples)</span>`);
+    } else {
+      result = 'Yes';
+      nodes.push('hum_norm');
+      edges.push('humidity-hum_norm');
+      steps.push(`<span class="path-step">→ Sunny + Normal Humidity → play (pure leaf, 2/2 examples)</span>`);
+    }
+  } else { // Rain
+    nodes.push('wind');
+    edges.push('outlook-wind');
+    steps.push(`<span class="path-step">2. Wind = <strong>${wind}</strong></span>`);
+    if (wind === 'Weak') {
+      result = 'Yes';
+      nodes.push('wind_weak');
+      edges.push('wind-wind_weak');
+      steps.push(`<span class="path-step">→ Rain + Weak Wind → play (pure leaf, 3/3 examples)</span>`);
+    } else {
+      result = 'No';
+      nodes.push('wind_str');
+      edges.push('wind-wind_str');
+      steps.push(`<span class="path-step">→ Rain + Strong Wind → don't play (pure leaf, 2/2 examples)</span>`);
+    }
+  }
+
+  const col = result === 'Yes' ? '#69db7c' : '#ff6b6b';
+  document.getElementById('predict-result').innerHTML =
+    steps.join('') +
+    `<div class="final" style="color:${col}">Prediction: ${result === 'Yes' ? '🎾 Play Tennis' : '🏠 Stay Home'}</div>`;
+
+  drawTree('predict-svg', { nodes, edges });
+}
+
+// ─── Entropy explorer ──────────────────────────────────────────────────────────
+function entropy(p) {
+  if (p <= 0 || p >= 1) return 0;
+  return -p * Math.log2(p) - (1-p) * Math.log2(1-p);
+}
+
+function drawEntropyPlot(highlightP) {
+  const canvas = document.getElementById('entropy-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const PAD = { top: 20, bottom: 40, left: 50, right: 20 };
+  const plotW = W - PAD.left - PAD.right;
+  const plotH = H - PAD.top - PAD.bottom;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#1e2030';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid lines
+  ctx.strokeStyle = '#2a2d40';
+  ctx.lineWidth = 1;
+  [0, 0.25, 0.5, 0.75, 1.0].forEach(v => {
+    const y = PAD.top + plotH - v * plotH;
+    ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(PAD.left + plotW, y); ctx.stroke();
+  });
+
+  // Axes
+  ctx.strokeStyle = '#4a4d66';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(PAD.left, PAD.top); ctx.lineTo(PAD.left, PAD.top + plotH); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(PAD.left, PAD.top + plotH); ctx.lineTo(PAD.left + plotW, PAD.top + plotH); ctx.stroke();
+
+  // Axis labels
+  ctx.fillStyle = '#888';
+  ctx.font = '11px system-ui';
+  ctx.textAlign = 'right';
+  [0, 0.25, 0.5, 0.75, 1.0].forEach(v => {
+    const y = PAD.top + plotH - v * plotH;
+    ctx.fillText(v.toFixed(2), PAD.left - 6, y + 4);
+  });
+  ctx.textAlign = 'center';
+  [0, 0.25, 0.5, 0.75, 1.0].forEach(v => {
+    const x = PAD.left + v * plotW;
+    ctx.fillText(v.toFixed(2), x, PAD.top + plotH + 18);
+  });
+
+  ctx.fillStyle = '#666';
+  ctx.font = '12px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('Proportion of positive class (p)', PAD.left + plotW/2, H - 4);
+
+  ctx.save();
+  ctx.translate(14, PAD.top + plotH/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText('H(p)  [bits]', 0, 0);
+  ctx.restore();
+
+  // Entropy curve
+  ctx.beginPath();
+  ctx.strokeStyle = '#4c6ef5';
+  ctx.lineWidth = 2.5;
+  for (let px = 0; px <= plotW; px++) {
+    const p = px / plotW;
+    const h = entropy(p);
+    const x = PAD.left + px;
+    const y = PAD.top + plotH - h * plotH;
+    px === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Highlight point
+  if (highlightP !== undefined) {
+    const h = entropy(highlightP);
+    const x = PAD.left + highlightP * plotW;
+    const y = PAD.top + plotH - h * plotH;
+
+    // Dashed lines to axes
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#a5b4fc';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, PAD.top + plotH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(PAD.left, y); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Point
+    ctx.fillStyle = '#a5b4fc';
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Annotation
+    ctx.fillStyle = '#a5b4fc';
+    ctx.font = 'bold 13px system-ui';
+    ctx.textAlign = highlightP > 0.7 ? 'right' : 'left';
+    ctx.fillText(`H(${highlightP.toFixed(2)}) = ${h.toFixed(3)}`, x + (highlightP > 0.7 ? -10 : 10), y - 12);
+  }
+}
+
+function updateEntropy() {
+  const val = parseInt(document.getElementById('entropy-slider').value) / 100;
+  document.getElementById('p-value').textContent = val.toFixed(2);
+  const h = entropy(val);
+  document.getElementById('entropy-display').textContent = `H(${val.toFixed(2)}) = ${h.toFixed(3)} bits`;
+
+  const p1 = val <= 0 ? '−' : `−${val.toFixed(3)} × log₂(${val.toFixed(3)})`;
+  const p2 = val >= 1 ? '−' : `−${(1-val).toFixed(3)} × log₂(${(1-val).toFixed(3)})`;
+  const contrib1 = val <= 0 ? '0.000' : (val === 1 ? '0.000' : (-val * Math.log2(val)).toFixed(3));
+  const contrib2 = val >= 1 ? '0.000' : (val === 0 ? '0.000' : (-(1-val) * Math.log2(1-val)).toFixed(3));
+  document.getElementById('entropy-formula').textContent =
+    `${p1} = ${contrib1}   |   ${p2} = ${contrib2}`;
+
+  drawEntropyPlot(val);
+}
+
+// Initial render
+drawTree('tree-svg', null);
+updateEntropy();
+</script>
+</body>
+</html>
