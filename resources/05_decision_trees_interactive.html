@@ -3,93 +3,61 @@
 <head>
 <meta charset="UTF-8">
 <title>Decision Trees – Interactive Visualizer</title>
+<link rel="stylesheet" href="styles.css">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e0e0e0; min-height: 100vh; }
-
-  h1 { text-align: center; padding: 24px 0 8px; font-size: 1.6rem; color: #fff; letter-spacing: -0.5px; }
-  .subtitle { text-align: center; color: #888; margin-bottom: 20px; font-size: 0.9rem; }
-
-  /* Tabs */
-  .tabs { display: flex; justify-content: center; gap: 4px; margin-bottom: 24px; }
-  .tab { padding: 8px 20px; border-radius: 20px; cursor: pointer; font-size: 0.85rem; background: #1e2030; color: #888; border: 1px solid #2a2d40; transition: all 0.2s; }
-  .tab.active { background: #3b5bdb; color: #fff; border-color: #3b5bdb; }
-  .tab:hover:not(.active) { background: #252840; color: #ccc; }
-
-  .panel { display: none; padding: 0 24px 32px; max-width: 960px; margin: 0 auto; }
-  .panel.active { display: block; }
-
-  /* Dataset table */
-  .dataset-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-  .dataset-table th { background: #1e2030; color: #aaa; padding: 8px 12px; text-align: left; border-bottom: 1px solid #2a2d40; }
-  .dataset-table td { padding: 7px 12px; border-bottom: 1px solid #1e2030; }
-  .dataset-table tr:hover { background: #1a1d2e; }
-  .yes { color: #69db7c; font-weight: 600; }
-  .no  { color: #ff6b6b; font-weight: 600; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; }
-  .badge.yes { background: #1a3a22; color: #69db7c; }
-  .badge.no  { background: #3a1a1a; color: #ff6b6b; }
-
-  /* Tree SVG panel */
-  #tree-svg { width: 100%; height: 400px; display: block; }
-
-  .node-decision { fill: #1e3a8a; stroke: #3b5bdb; stroke-width: 2; }
-  .node-yes      { fill: #1a3a22; stroke: #69db7c; stroke-width: 2; }
-  .node-no       { fill: #3a1a1a; stroke: #ff6b6b; stroke-width: 2; }
+  /* ── SVG tree nodes & edges ────────────────────────────── */
+  #tree-svg { width: 100%; height: 400px; }
+  .node-decision { fill: #1e3a8a; stroke: #3b82f6; stroke-width: 2; }
+  .node-yes      { fill: #1a3a22; stroke: #22c55e; stroke-width: 2; }
+  .node-no       { fill: #3a1a1a; stroke: #ef4444; stroke-width: 2; }
   .node-decision.highlighted { fill: #2d4fc0; stroke: #7c9fff; stroke-width: 3; }
   .node-yes.highlighted      { fill: #2a5c38; stroke: #a8ffb4; stroke-width: 3; }
   .node-no.highlighted       { fill: #5c2a2a; stroke: #ffaaaa; stroke-width: 3; }
-
-  .edge { stroke: #3a3d56; stroke-width: 1.5; fill: none; }
+  .edge           { stroke: #334155; stroke-width: 1.5; fill: none; }
   .edge.highlighted { stroke: #7c9fff; stroke-width: 2.5; }
+  .node-label     { fill: #e2e8f0; font-size: 13px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+  .node-label.leaf-yes { fill: #22c55e; font-size: 14px; }
+  .node-label.leaf-no  { fill: #ef4444; font-size: 14px; }
+  .edge-label    { fill: #94a3b8; font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
+  .entropy-label { fill: #64748b; font-size: 10px; text-anchor: middle; dominant-baseline: middle; }
 
-  .node-label { fill: #e0e0e0; font-size: 13px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
-  .node-label.leaf-yes { fill: #69db7c; font-size: 14px; }
-  .node-label.leaf-no  { fill: #ff6b6b; font-size: 14px; }
-  .edge-label { fill: #aaa; font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
-  .entropy-label { fill: #888; font-size: 10px; text-anchor: middle; dominant-baseline: middle; }
+  /* ── Yes/No badges ─────────────────────────────────────── */
+  .yes { color: #22c55e; font-weight: 600; }
+  .no  { color: #ef4444; font-weight: 600; }
+  .badge     { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; }
+  .badge.yes { background: #1a3a22; color: #22c55e; }
+  .badge.no  { background: #3a1a1a; color: #ef4444; }
 
-  .clickable { cursor: pointer; }
+  /* ── Information gain bars ──────────────────────────────── */
+  .ig-row    { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: 0.83rem; }
+  .ig-label  { width: 100px; color: #94a3b8; }
+  .ig-bar-bg { flex: 1; height: 8px; background: #252d3d; border-radius: 4px; overflow: hidden; }
+  .ig-bar    { height: 100%; border-radius: 4px; transition: width 0.4s; }
+  .ig-bar.winner { background: #3b82f6; }
+  .ig-bar.other  { background: #334155; }
+  .ig-value      { width: 50px; text-align: right; color: #94a3b8; font-size: 0.8rem; }
+  .winner-badge  { font-size: 0.75rem; color: #93c5fd; background: #1e2a5e; padding: 1px 6px; border-radius: 6px; }
 
-  /* Info panel */
-  #info-panel { background: #1e2030; border: 1px solid #2a2d40; border-radius: 10px; padding: 18px 22px; margin-top: 16px; min-height: 80px; transition: all 0.3s; }
-  #info-panel h3 { font-size: 0.95rem; color: #a5b4fc; margin-bottom: 10px; }
-  #info-panel p  { font-size: 0.85rem; color: #ccc; line-height: 1.6; margin-bottom: 6px; }
+  /* ── Predict panel ──────────────────────────────────────── */
+  .form-group label { text-transform: uppercase; letter-spacing: 0.5px; }
+  #predict-result .path-step { color: #93c5fd; margin: 4px 0; display: block; }
+  #predict-result .final     { font-size: 1.1rem; font-weight: 700; margin-top: 10px; }
 
-  .ig-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: 0.83rem; }
-  .ig-label { width: 100px; color: #aaa; }
-  .ig-bar-bg { flex: 1; height: 8px; background: #2a2d40; border-radius: 4px; overflow: hidden; }
-  .ig-bar { height: 100%; border-radius: 4px; transition: width 0.4s; }
-  .ig-bar.winner { background: #3b5bdb; }
-  .ig-bar.other  { background: #4a4d66; }
-  .ig-value { width: 50px; text-align: right; color: #aaa; font-size: 0.8rem; }
-  .winner-badge { font-size: 0.75rem; color: #a5b4fc; background: #1e2a5e; padding: 1px 6px; border-radius: 6px; }
-
-  /* Predict panel */
-  .predict-form { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
-  .form-group { display: flex; flex-direction: column; gap: 6px; }
-  .form-group label { font-size: 0.8rem; color: #aaa; text-transform: uppercase; letter-spacing: 0.5px; }
-  .form-group select { background: #1e2030; color: #e0e0e0; border: 1px solid #3a3d56; border-radius: 6px; padding: 7px 12px; font-size: 0.9rem; cursor: pointer; }
-  .predict-btn { padding: 10px 28px; background: #3b5bdb; color: #fff; border: none; border-radius: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background 0.2s; align-self: flex-end; }
-  .predict-btn:hover { background: #4c6ef5; }
-  #predict-result { background: #1e2030; border: 1px solid #2a2d40; border-radius: 10px; padding: 16px 20px; font-size: 0.88rem; }
-  #predict-result .path-step { color: #a5b4fc; margin: 4px 0; }
-  #predict-result .final { font-size: 1.1rem; font-weight: 700; margin-top: 10px; }
-
-  /* Entropy panel */
-  #entropy-canvas { display: block; margin: 0 auto; }
+  /* ── Entropy explorer ───────────────────────────────────── */
+  #entropy-canvas { margin: 0 auto; }
   .entropy-controls { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 16px; }
-  .entropy-controls label { font-size: 0.85rem; color: #aaa; }
-  .entropy-controls input[type=range] { width: 320px; accent-color: #3b5bdb; }
-  #entropy-display { font-size: 1.3rem; font-weight: 700; color: #a5b4fc; margin-top: 4px; }
-  #entropy-formula { font-size: 0.85rem; color: #888; }
+  .entropy-controls input[type=range] { width: 320px; }
+  #entropy-display { font-size: 1.3rem; font-weight: 700; color: #93c5fd; margin-top: 4px; }
+  #entropy-formula { font-size: 0.85rem; color: #64748b; }
   .canvas-container { position: relative; width: 600px; margin: 0 auto; }
 </style>
 </head>
 <body>
 
-<h1>Decision Trees</h1>
-<p class="subtitle">ID3 on the Play Tennis dataset — click nodes to see the calculation, predict with your own values</p>
+<header>
+  <h1>Decision Trees</h1>
+  <p>ID3 on the Play Tennis dataset — click nodes to see the calculation, predict with your own values</p>
+</header>
 
 <div class="tabs">
   <div class="tab active" onclick="showTab('dataset')">Dataset</div>
@@ -100,82 +68,94 @@
 
 <!-- DATASET PANEL -->
 <div class="panel active" id="panel-dataset">
-  <p style="margin-bottom:12px;color:#888;font-size:0.85rem;">14 training examples with 4 categorical features. The goal: predict whether to play tennis.</p>
-  <table class="dataset-table">
-    <thead>
-      <tr><th>Day</th><th>Outlook</th><th>Temperature</th><th>Humidity</th><th>Wind</th><th>Play Tennis?</th></tr>
-    </thead>
-    <tbody id="dataset-tbody"></tbody>
-  </table>
-  <p style="margin-top:12px;color:#888;font-size:0.82rem;">9 <span class="yes">Yes</span> &nbsp;|&nbsp; 5 <span class="no">No</span> &nbsp;|&nbsp; H(S) = <strong>0.940</strong> bits</p>
+  <div class="card">
+    <h3>Play Tennis Dataset</h3>
+    <p style="margin-bottom:12px;">14 training examples with 4 categorical features. Goal: predict whether to play tennis.</p>
+    <table>
+      <thead>
+        <tr><th>Day</th><th>Outlook</th><th>Temperature</th><th>Humidity</th><th>Wind</th><th>Play Tennis?</th></tr>
+      </thead>
+      <tbody id="dataset-tbody"></tbody>
+    </table>
+    <p style="margin-top:10px;font-size:0.82rem;">9 <span class="yes">Yes</span> &nbsp;|&nbsp; 5 <span class="no">No</span> &nbsp;|&nbsp; H(S) = <strong>0.940</strong> bits</p>
+  </div>
 </div>
 
 <!-- TREE PANEL -->
 <div class="panel" id="panel-tree">
-  <p style="margin-bottom:12px;color:#888;font-size:0.85rem;">Click any decision node (blue) to see why that feature was chosen. Hover for entropy at each node.</p>
-  <svg id="tree-svg" viewBox="0 0 820 380" xmlns="http://www.w3.org/2000/svg"></svg>
-  <div id="info-panel">
-    <p style="color:#666;">← Click a blue decision node to see information gain calculations</p>
+  <div class="card">
+    <h3>Tree Structure</h3>
+    <p style="margin-bottom:12px;">Click any decision node (blue) to see why that feature was chosen.</p>
+    <svg id="tree-svg" viewBox="0 0 820 380" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="card" id="info-panel">
+    <p style="color:#64748b;">← Click a blue decision node to see information gain calculations</p>
   </div>
 </div>
 
 <!-- PREDICT PANEL -->
 <div class="panel" id="panel-predict">
-  <p style="margin-bottom:16px;color:#888;font-size:0.85rem;">Select weather conditions and trace the tree's decision path.</p>
-  <div class="predict-form">
-    <div class="form-group">
-      <label>Outlook</label>
-      <select id="p-outlook">
-        <option value="Sunny">Sunny</option>
-        <option value="Overcast">Overcast</option>
-        <option value="Rain">Rain</option>
-      </select>
+  <div class="card">
+    <h3>Predict</h3>
+    <p style="margin-bottom:16px;">Select weather conditions and trace the tree's decision path.</p>
+    <div class="controls">
+      <div class="form-group">
+        <label>Outlook</label>
+        <select id="p-outlook">
+          <option value="Sunny">Sunny</option>
+          <option value="Overcast">Overcast</option>
+          <option value="Rain">Rain</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Temperature</label>
+        <select id="p-temp">
+          <option value="Hot">Hot</option>
+          <option value="Mild">Mild</option>
+          <option value="Cool">Cool</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Humidity</label>
+        <select id="p-humidity">
+          <option value="High">High</option>
+          <option value="Normal">Normal</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Wind</label>
+        <select id="p-wind">
+          <option value="Weak">Weak</option>
+          <option value="Strong">Strong</option>
+        </select>
+      </div>
+      <button onclick="predict()" style="padding:10px 24px;align-self:flex-end">Predict →</button>
     </div>
-    <div class="form-group">
-      <label>Temperature</label>
-      <select id="p-temp">
-        <option value="Hot">Hot</option>
-        <option value="Mild">Mild</option>
-        <option value="Cool">Cool</option>
-      </select>
+    <div class="info-box" id="predict-result" style="margin-top:0">
+      <p style="color:#64748b;">Select values above and click Predict.</p>
     </div>
-    <div class="form-group">
-      <label>Humidity</label>
-      <select id="p-humidity">
-        <option value="High">High</option>
-        <option value="Normal">Normal</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label>Wind</label>
-      <select id="p-wind">
-        <option value="Weak">Weak</option>
-        <option value="Strong">Strong</option>
-      </select>
-    </div>
-    <button class="predict-btn" onclick="predict()">Predict →</button>
+    <svg id="predict-svg" viewBox="0 0 820 380" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:360px;margin-top:20px;"></svg>
   </div>
-  <div id="predict-result">
-    <p style="color:#666;">Select values above and click Predict.</p>
-  </div>
-  <svg id="predict-svg" viewBox="0 0 820 380" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:360px;margin-top:20px;display:block;"></svg>
 </div>
 
 <!-- ENTROPY PANEL -->
 <div class="panel" id="panel-entropy">
-  <p style="margin-bottom:16px;color:#888;font-size:0.85rem;">Binary entropy H(p) = −p·log₂(p) − (1−p)·log₂(1−p). Drag the slider to see how entropy changes with class balance.</p>
-  <div class="canvas-container">
-    <canvas id="entropy-canvas" width="600" height="280"></canvas>
-  </div>
-  <div class="entropy-controls">
-    <label>Proportion of positive class: <strong id="p-value">0.50</strong></label>
-    <input type="range" id="entropy-slider" min="0" max="100" value="50" oninput="updateEntropy()">
-    <div id="entropy-display">H(0.50) = 1.000 bits</div>
-    <div id="entropy-formula">−0.500 × log₂(0.500) − 0.500 × log₂(0.500)</div>
-    <div style="margin-top:16px;font-size:0.83rem;color:#888;max-width:560px;text-align:center;line-height:1.7;">
-      <strong style="color:#a5b4fc;">Key insight:</strong> Entropy is 0 when one class dominates completely (no uncertainty),
-      and maximum (1 bit for binary) when classes are perfectly balanced (maximum uncertainty).
-      A split is good when it takes a high-entropy parent and creates low-entropy children.
+  <div class="card">
+    <h3>Entropy Explorer</h3>
+    <p style="margin-bottom:16px;">Binary entropy H(p) = −p·log₂(p) − (1−p)·log₂(1−p). Drag the slider to see how entropy changes with class balance.</p>
+    <div class="canvas-container">
+      <canvas id="entropy-canvas" width="600" height="280"></canvas>
+    </div>
+    <div class="entropy-controls">
+      <label>Proportion of positive class: <strong id="p-value">0.50</strong></label>
+      <input type="range" id="entropy-slider" min="0" max="100" value="50" oninput="updateEntropy()">
+      <div id="entropy-display">H(0.50) = 1.000 bits</div>
+      <div id="entropy-formula">−0.500 × log₂(0.500) − 0.500 × log₂(0.500)</div>
+      <div class="info-box" style="text-align:center;max-width:560px;align-self:center">
+        <strong>Key insight:</strong> Entropy is 0 when one class dominates completely (no uncertainty),
+        and maximum (1 bit for binary) when classes are perfectly balanced (maximum uncertainty).
+        A split is good when it takes a high-entropy parent and creates low-entropy children.
+      </div>
     </div>
   </div>
 </div>

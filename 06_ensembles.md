@@ -1,6 +1,6 @@
 # Ensemble Methods
 
-**Interactive visualization:** [06_ensembles_interactive.html](06_ensembles_interactive.html)
+**Interactive visualization:** [06_ensembles_interactive.html](resources/06_ensembles_interactive.html)
 
 ---
 

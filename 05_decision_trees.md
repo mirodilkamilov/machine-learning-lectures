@@ -1,6 +1,6 @@
 # Decision Trees
 
-**Interactive visualization:** [05_decision_trees_interactive.html](05_decision_trees_interactive.html)
+**Interactive visualization:** [05_decision_trees_interactive.html](resources/05_decision_trees_interactive.html)
 
 ---
 

@@ -23,9 +23,37 @@ Me (Master's student in AI/CS) learning ML fundamental algorithms in detail.
 
 Each topic gets two files:
 - `NN_topic_name.md` — main explanation (textbook chapter)
-- `NN_topic_name_interactive.html` — interactive/visual artifact
+- `resources/NN_topic_name_interactive.html` — interactive/visual artifact [inside resources directory]
 
 The `.md` file links to the `.html` file at the top.
+
+There is also a shared `resources/styles.css` that all `.html` files link to. Add `<link rel="stylesheet" href="styles.css">` in the `<head>` and put only topic-specific styles in the inline `<style>` block.
+
+**What styles.css already provides** (do not re-declare these):
+- Reset, `body` (font, background `#0f1117`, color `#e2e8f0`)
+- `header` / `header h1` / `header p` — page title block
+- `.tabs` / `.tab` / `.tab:hover` / `.tab.active` — folder-tab navigation
+- `.panel` / `.panel.active` — show/hide panels
+- `.card` / `.card h3` / `.card p` — content card with dark surface
+- `.controls` / `.control-group` / `.form-group` — flex control rows
+- `label`, `select`, `input[type=range]` (accent only), `input[type=number]`
+- `button` / `button:hover` / `button.secondary`
+- `.row` / `.col` — two-column flex layout
+- `.legend` / `.legend-item` / `.legend-dot` / `.legend-line`
+- `.stat-row` / `.stat` / `.stat-label` / `.stat-value`
+- `.step-indicator` / `.step-dot` / `.step-dot.active` / `.step-dot.done`
+- `.info-box` / `.info-box strong` — blue left-border callout
+- `table` / `th` / `td` / `tr.highlight` / `tr.wrong`
+- `canvas { display: block }`
+
+**HTML structure convention** every `.html` file follows:
+```
+<header><h1>Topic</h1><p>subtitle</p></header>
+<div class="tabs">…</div>
+<div class="panel active" id="panel-foo">
+  <div class="card"><h3>…</h3> … </div>
+</div>
+```
 
 ---
 

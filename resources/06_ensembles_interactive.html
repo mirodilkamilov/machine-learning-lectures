@@ -4,71 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ensemble Methods — Interactive Explorer</title>
+<link rel="stylesheet" href="styles.css">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
-
-  header { padding: 24px 32px 16px; border-bottom: 1px solid #1e2433; }
-  header h1 { font-size: 1.5rem; font-weight: 700; color: #f1f5f9; }
-  header p  { font-size: 0.9rem; color: #94a3b8; margin-top: 4px; }
-
-  .tabs { display: flex; gap: 4px; padding: 16px 32px 0; border-bottom: 1px solid #1e2433; }
-  .tab { padding: 10px 20px; border-radius: 8px 8px 0 0; font-size: 0.85rem; font-weight: 600;
-         cursor: pointer; border: 1px solid transparent; border-bottom: none; color: #64748b;
-         transition: all 0.2s; }
-  .tab:hover { color: #cbd5e1; background: #1a1f2e; }
-  .tab.active { background: #1e2433; color: #60a5fa; border-color: #1e2433; }
-
-  .panel { display: none; padding: 28px 32px; }
-  .panel.active { display: block; }
-
-  .card { background: #1a1f2e; border: 1px solid #252d3d; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
-  .card h3 { font-size: 0.95rem; font-weight: 700; color: #93c5fd; margin-bottom: 12px; }
-
-  canvas { display: block; }
-
-  .controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-  .control-group { display: flex; align-items: center; gap: 8px; }
-  label { font-size: 0.8rem; color: #94a3b8; }
-
-  input[type=range] { width: 120px; accent-color: #60a5fa; }
-  input[type=number] { width: 60px; background: #252d3d; border: 1px solid #334155; border-radius: 6px;
-                       color: #e2e8f0; padding: 4px 8px; font-size: 0.8rem; }
-
-  button { padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 8px;
-           font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: background 0.2s; }
-  button:hover { background: #1d4ed8; }
-  button.secondary { background: #1e2433; border: 1px solid #334155; color: #94a3b8; }
-  button.secondary:hover { background: #252d3d; }
-
-  .row { display: flex; gap: 20px; flex-wrap: wrap; }
-  .col { flex: 1; min-width: 280px; }
-
-  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
-  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #94a3b8; }
-  .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
-  .legend-line { width: 20px; height: 3px; border-radius: 2px; }
-
-  .stat-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
-  .stat { background: #252d3d; border-radius: 8px; padding: 8px 14px; }
-  .stat-label { font-size: 0.72rem; color: #64748b; }
-  .stat-value { font-size: 1.0rem; font-weight: 700; color: #f1f5f9; margin-top: 2px; }
-
-  .step-indicator { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
-  .step-dot { width: 10px; height: 10px; border-radius: 50%; background: #334155; transition: background 0.3s; }
-  .step-dot.active { background: #60a5fa; }
-  .step-dot.done { background: #22c55e; }
-
-  .info-box { background: #0f1623; border-left: 3px solid #3b82f6; border-radius: 0 8px 8px 0;
-              padding: 12px 16px; font-size: 0.82rem; color: #94a3b8; line-height: 1.6; margin-top: 12px; }
-  .info-box strong { color: #93c5fd; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-  th { background: #252d3d; padding: 7px 10px; text-align: left; color: #64748b; font-weight: 600; }
-  td { padding: 6px 10px; border-bottom: 1px solid #1a1f2e; color: #cbd5e1; }
-  tr.highlight td { background: #1e3a5f; color: #93c5fd; font-weight: 600; }
-  tr.wrong td { background: #3b1f1f; color: #fca5a5; }
-
+  input[type=range] { width: 120px; }
   #adaStep { font-size: 0.85rem; font-weight: 700; color: #f59e0b; }
 </style>
 </head>
@@ -145,6 +83,9 @@
           <div class="legend-item"><div class="legend-line" style="background:#94a3b8"></div> Individual stumps</div>
           <div class="legend-item"><div class="legend-line" style="background:#f59e0b; height:4px"></div> Ensemble boundary</div>
         </div>
+        <div class="info-box">
+          Each tree is a <strong>decision stump</strong> — a single threshold cut on one feature (the thin grey lines). Alone, each stump is weak. Together, they vote: the background colour shows the <strong>majority-vote prediction</strong> at every point. The thick yellow line is where the vote flips from one class to the other — the ensemble boundary. Drag the slider to add trees and watch the boundary stabilise; click <strong>New Dataset</strong> to see how it shifts with different random data.
+        </div>
       </div>
     </div>
     <div class="col">
@@ -152,12 +93,15 @@
         <h3>Accuracy vs. Number of Trees</h3>
         <canvas id="bag-acc-canvas" width="360" height="260"></canvas>
         <div class="stat-row" id="bag-stats"></div>
+        <div class="info-box">
+          <strong>How to read this:</strong> the green line tracks training accuracy (% of points correctly classified by majority vote) as you add more trees. It almost always rises steeply at first — even 2–3 trees cancel out many individual errors — then <strong>flattens out</strong> as additional trees stop changing the majority vote. This flattening is the key insight of bagging: the variance reduction saturates. Drag the slider left and right to build the curve one tree at a time.
+        </div>
       </div>
       <div class="card">
-        <h3>Out-of-Bag Coverage</h3>
+        <h3>Out-of-Bag (OOB) Coverage</h3>
         <canvas id="bag-oob-canvas" width="360" height="120"></canvas>
         <div class="info-box" style="margin-top:10px">
-          Each bootstrap sample contains ~63.2% unique points. The remaining ~36.8% (out-of-bag) can be used as a free validation set without ever holding out data.
+          Each bootstrap sample is drawn <strong>with replacement</strong> from the 40 training points, so on average ~63.2% of points appear in any one sample — the rest are <strong>out-of-bag (OOB)</strong>. Those OOB points were never seen by that tree, so they act as a held-out validation set for free. With enough trees, every point ends up OOB for at least one tree, giving a nearly unbiased accuracy estimate without ever setting aside a separate test set.
         </div>
       </div>
     </div>
@@ -433,11 +377,28 @@ function trainStump(data) {
 
 function predictStump(stump, pt) {
   const v = stump.axis === 'x' ? pt.x : pt.y;
-  return v < stump.threshold ? stump.flip === 1 ? 0 : 1 : stump.flip === 1 ? 1 : 0;
+  const left = stump.flip === 1 ? 1 : 0;
+  return v < stump.threshold ? left : 1 - left;
 }
 
 let bagStumps = [];
-function regenerateBagging() { generateBagData(); bagAccHistory = []; updateBagging(); }
+function regenerateBagging() {
+  generateBagData();
+  bagAccHistory = [];
+  bagStumps = [];
+  const T = parseInt(document.getElementById('bag-trees').value);
+  for (let t = 1; t <= T; t++) {
+    bagStumps.push(trainStump(bootstrapSample(bagData)));
+    let correct = 0;
+    bagData.forEach(d => {
+      const votes = bagStumps.slice(0, t).map(s => predictStump(s, d));
+      const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
+      if ((avg >= 0.5 ? 1 : 0) === d.cls) correct++;
+    });
+    bagAccHistory.push(correct / bagData.length);
+  }
+  updateBagging();
+}
 
 function updateBagging() {
   const T = parseInt(document.getElementById('bag-trees').value);
