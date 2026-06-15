@@ -85,8 +85,6 @@ Gini is faster to compute than entropy (no logarithms), and in practice produces
 
 ### The Algorithm
 
-Here is the full algorithm first, then a line-by-line walkthrough:
-
 ```
 function ID3(S, Features, TargetAttribute):
     if all examples in S have the same label:
@@ -107,89 +105,9 @@ function ID3(S, Features, TargetAttribute):
     return the decision node
 ```
 
-The function is called recursively. Each call receives three things: **S** (the current set of training examples at this node), **Features** (the features still available to split on — this list shrinks as the tree grows), and **TargetAttribute** (the column we're predicting, unchanged throughout).
+In plain English: start at the root with all training examples and all features. Pick the feature that most reduces uncertainty (highest information gain). Split examples into groups by that feature's values — one branch per value. Recurse inside each branch using only the examples that fell into it, and without the feature just used. Stop when a branch has all the same label, or when no features remain.
 
-
-**Stopping condition 1 — pure node:**
-
-```
-if all examples in S have the same label:
-    return leaf node with that label
-```
-
-This is the clean exit. If every example in the current subset already belongs to the same class, there's nothing left to split — the node is pure and we attach a leaf. In the Play Tennis example, all four Overcast examples are "Yes", so the Overcast branch immediately returns a Yes leaf without examining any more features.
-
-
-**Stopping condition 2 — ran out of features:**
-
-```
-if Features is empty:
-    return leaf node with the majority label in S
-```
-
-This is the non-obvious exit. It fires when you've used *every available feature* to split on, yet the remaining examples are still a mix of classes. How can this happen?
-
-Consider two training examples with *identical values for every feature* but *different labels* — for example, the same weather conditions recorded on two different days, one where you played tennis and one where you didn't. No matter how many splits you make, you will never separate them. Eventually all features are exhausted and you're stuck with a mixed node.
-
-The only thing ID3 can do is predict the majority class of whatever examples are left here. This is a forced bet: if 3 are "Yes" and 2 are "No", predict "Yes". This case never arises in a clean noise-free dataset, but it happens regularly with real data, and it's where overfitting begins — the tree has "explained" as much as the features allow.
-
-
-**Choosing the best feature:**
-
-```
-A* = argmax over A in Features of IG(S, A)
-```
-
-Compute the information gain of every remaining feature on the current subset S, and pick the winner. This is the central greedy choice. The word "greedy" here is important: the algorithm picks what looks best *right now* with no look-ahead. It does not consider whether choosing this feature today will lead to better or worse splits two levels down. Finding the globally optimal tree (minimum depth, correct on all training examples) is NP-hard, so greedy is the practical trade-off.
-
-
-**Creating a branch for each value:**
-
-```
-for each value v of A*:
-    S_v = subset of S where A* = v
-```
-
-ID3 creates one branch for each *possible value* of the chosen feature — not just the values that happen to appear in the current subset S, but all values defined for that feature across the full dataset. This distinction matters and creates the next edge case.
-
-
-
-**Edge case — empty branch (the highlighted lines):**
-
-```
-    if S_v is empty:
-        add leaf with majority label of S
-```
-
-This fires when a value `v` is a valid value for feature A* but *no example in the current subset S has that value*. This happens naturally as you go deeper into the tree: each split sends examples down different branches, and smaller subtrees progressively stop containing every possible value.
-
-Concrete situation: imagine we are building the "Rain" subtree. It contains {D4, D5, D6, D10, D14}. None of these have Temperature=Hot — all Hot examples (D1, D2, D3, D13) went to the Sunny or Overcast branches earlier. If at some point ID3 decides to split on Temperature within the Rain subtree, it still iterates over all three values: Mild, Cool, and Hot. The first two have examples; Hot has none — S_Hot is empty.
-
-You cannot recurse on an empty set. Instead, ID3 attaches a leaf predicting the majority label of the *current node's* examples (S, not the empty S_Hot). In the Rain subtree, that's 3 Yes vs 2 No → predict **Yes**. The reasoning: we have never seen the combination "Rain + Hot" in training, so our best estimate is the baseline of the Rain subset — whatever label was more common there.
-
-This is a controlled fallback, not a crash. Note carefully that it uses the majority of S (the parent subset), *not* the global dataset.
-
-
-**Recursive call and feature removal:**
-
-```
-    else:
-        add subtree = ID3(S_v, Features \ {A*}, TargetAttribute)
-```
-
-`Features \ {A*}` means "all features except A*". The chosen feature is *removed* before recursing. Why? Because after splitting on a categorical feature, every example in child subtree S_v has the same value for that feature (they all have A*=v). Splitting on A* again at a lower level would give zero information gain — the distribution of labels doesn't change no matter how you examine A* again. Keeping it in the pool wastes computation and adds unnecessary depth. Removing it also guarantees termination: each recursive call has strictly fewer features than its parent, so the Features set eventually becomes empty.
-
-**Why does the recursion always terminate?** Each call either has a strictly smaller S (converging to the pure-node base case) or strictly fewer Features (converging to the empty-features base case). Both quantities decrease monotonically. The algorithm cannot loop.
-
-
-**Key properties of ID3:**
-
-- Builds the tree top-down, recursively — each node is built before its children
-- Greedy: locally optimal feature at each node, no backtracking
-- A feature is used at most once per path from root to leaf (for categorical features)
-- Terminates in finite steps: guaranteed by the shrinking Features set
-- Does not prune — grows until every leaf is pure or features run out, which overfits on noisy data
-- Cannot handle continuous features or missing values (C4.5 and CART fix both)
+Read through this once to get the shape of it. The next section runs it on a concrete dataset step-by-step — then we come back and explain every line in detail once you've seen it in action.
 
 ---
 
@@ -315,6 +233,91 @@ Split on **Wind**:
 ```
 
 This tree achieves **100% training accuracy** on all 14 examples. To predict a new example, follow the path: check Outlook, then (if needed) Humidity or Wind, and read off the leaf label.
+
+### Understanding the Algorithm: Line by Line
+
+With the Tennis tree now built, every line of the pseudocode has a concrete referent. Let's trace through each part.
+
+**Inputs: what each call receives**
+
+The function receives: **S** (the current training examples at this node), **Features** (the features still available to split on — starts as all four, shrinks as the tree grows), and **TargetAttribute** (Play Tennis, unchanged throughout).
+
+
+**Stopping condition 1 — pure node:**
+
+```
+if all examples in S have the same label:
+    return leaf node with that label
+```
+
+The clean exit. You saw this at the Overcast branch: {D3, D7, D12, D13} are all Yes, so ID3 immediately returned a Yes leaf without examining Temperature, Humidity, or Wind at all.
+
+
+**Stopping condition 2 — ran out of features:**
+
+```
+if Features is empty:
+    return leaf node with the majority label in S
+```
+
+The non-obvious exit. It fires when every available feature has been used but the remaining examples are still a mix of classes. This didn't happen in the Tennis example — the data is clean and every combination of feature values maps to a consistent label. On real noisy data it happens regularly: two examples with *identical feature values* but *different labels* (same weather conditions, different decisions on different days) can never be separated no matter how deep you go. When the last feature is exhausted, ID3 bets on the majority class of whatever is stuck at this node.
+
+
+**Choosing the best feature:**
+
+```
+A* = argmax over A in Features of IG(S, A)
+```
+
+You computed this explicitly at each node: at the root, all four IGs were compared and Outlook (0.246) won. Inside the Sunny branch, IG was recomputed on just the five Sunny examples and Humidity (0.971) won. Inside the Rain branch, Wind (0.971) won. Each call recomputes IG from scratch on its local subset — the winner can be a completely different feature at every level.
+
+The word "greedy" means the algorithm picks what looks best *right now* with no look-ahead. It doesn't consider whether this choice leads to better or worse splits two levels down. Finding the globally optimal tree is NP-hard, so greedy is the practical trade-off.
+
+
+**Creating a branch per value:**
+
+```
+for each value v of A*:
+    S_v = subset of S where A* = v
+```
+
+ID3 iterates over all *possible values* of the chosen feature — not just the values present in the current subset S, but all values defined for that feature across the full dataset. This distinction is what creates the next edge case.
+
+
+**Edge case — empty branch:**
+
+```
+    if S_v is empty:
+        add leaf with majority label of S
+```
+
+This fires when a value `v` is valid for feature A* but no example in the current subset S actually has that value. It happens naturally as the tree grows: each split disperses examples down different branches, and smaller subtrees stop containing every possible feature value.
+
+Concrete case from this dataset: the Rain subset {D4, D5, D6, D10, D14} has no Temperature=Hot examples — D3 and D13 (Hot) went to Overcast; D1 and D2 (Hot) went to Sunny. If ID3 were to split on Temperature inside the Rain branch, it would create branches for Mild, Cool, and Hot — but S_Hot would be empty. The fix: attach a leaf predicting the majority of S (the Rain subset: 3 Yes vs 2 No → Yes). We have never seen "Rain + Hot" in training, so we default to whatever label was most common in the Rain group overall.
+
+Note: the majority is taken from S (this node's examples), not from the full dataset.
+
+
+**Recursive call and feature removal:**
+
+```
+    else:
+        add subtree = ID3(S_v, Features \ {A*}, TargetAttribute)
+```
+
+`Features \ {A*}` means all features except A*. After splitting on Outlook, the Sunny subtree never considers Outlook again — every example in it already has Outlook=Sunny, so splitting on it would produce one branch containing everything with zero information gain. Removing the used feature also guarantees termination: each recursive call has one fewer feature available, so Features eventually empties.
+
+**Why is termination guaranteed?** Each call either has a smaller S (converging toward the pure-node base case) or fewer Features (converging toward the empty-features base case). Both decrease monotonically — the recursion cannot loop.
+
+
+**Key properties of ID3:**
+
+- Builds the tree top-down, recursively — each node is decided before its children
+- Greedy: locally optimal feature at each node, no backtracking or global planning
+- A feature is used at most once per path from root to leaf
+- Terminates in finite steps: guaranteed by the shrinking Features set
+- Does not prune — grows until every leaf is pure or features run out, which overfits on noisy data
+- Cannot handle continuous features or missing values (C4.5 and CART fix both)
 
 ---
 
