@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ensemble Methods — Interactive Explorer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+
+  header { padding: 24px 32px 16px; border-bottom: 1px solid #1e2433; }
+  header h1 { font-size: 1.5rem; font-weight: 700; color: #f1f5f9; }
+  header p  { font-size: 0.9rem; color: #94a3b8; margin-top: 4px; }
+
+  .tabs { display: flex; gap: 4px; padding: 16px 32px 0; border-bottom: 1px solid #1e2433; }
+  .tab { padding: 10px 20px; border-radius: 8px 8px 0 0; font-size: 0.85rem; font-weight: 600;
+         cursor: pointer; border: 1px solid transparent; border-bottom: none; color: #64748b;
+         transition: all 0.2s; }
+  .tab:hover { color: #cbd5e1; background: #1a1f2e; }
+  .tab.active { background: #1e2433; color: #60a5fa; border-color: #1e2433; }
+
+  .panel { display: none; padding: 28px 32px; }
+  .panel.active { display: block; }
+
+  .card { background: #1a1f2e; border: 1px solid #252d3d; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  .card h3 { font-size: 0.95rem; font-weight: 700; color: #93c5fd; margin-bottom: 12px; }
+
+  canvas { display: block; }
+
+  .controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .control-group { display: flex; align-items: center; gap: 8px; }
+  label { font-size: 0.8rem; color: #94a3b8; }
+
+  input[type=range] { width: 120px; accent-color: #60a5fa; }
+  input[type=number] { width: 60px; background: #252d3d; border: 1px solid #334155; border-radius: 6px;
+                       color: #e2e8f0; padding: 4px 8px; font-size: 0.8rem; }
+
+  button { padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 8px;
+           font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+  button:hover { background: #1d4ed8; }
+  button.secondary { background: #1e2433; border: 1px solid #334155; color: #94a3b8; }
+  button.secondary:hover { background: #252d3d; }
+
+  .row { display: flex; gap: 20px; flex-wrap: wrap; }
+  .col { flex: 1; min-width: 280px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #94a3b8; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .legend-line { width: 20px; height: 3px; border-radius: 2px; }
+
+  .stat-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .stat { background: #252d3d; border-radius: 8px; padding: 8px 14px; }
+  .stat-label { font-size: 0.72rem; color: #64748b; }
+  .stat-value { font-size: 1.0rem; font-weight: 700; color: #f1f5f9; margin-top: 2px; }
+
+  .step-indicator { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .step-dot { width: 10px; height: 10px; border-radius: 50%; background: #334155; transition: background 0.3s; }
+  .step-dot.active { background: #60a5fa; }
+  .step-dot.done { background: #22c55e; }
+
+  .info-box { background: #0f1623; border-left: 3px solid #3b82f6; border-radius: 0 8px 8px 0;
+              padding: 12px 16px; font-size: 0.82rem; color: #94a3b8; line-height: 1.6; margin-top: 12px; }
+  .info-box strong { color: #93c5fd; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th { background: #252d3d; padding: 7px 10px; text-align: left; color: #64748b; font-weight: 600; }
+  td { padding: 6px 10px; border-bottom: 1px solid #1a1f2e; color: #cbd5e1; }
+  tr.highlight td { background: #1e3a5f; color: #93c5fd; font-weight: 600; }
+  tr.wrong td { background: #3b1f1f; color: #fca5a5; }
+
+  #adaStep { font-size: 0.85rem; font-weight: 700; color: #f59e0b; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Ensemble Methods — Interactive Explorer</h1>
+  <p>Visualize how Bagging, AdaBoost, and Gradient Boosting work step by step.</p>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('bias-variance')">Bias vs. Variance</div>
+  <div class="tab" onclick="switchTab('bagging')">Bagging</div>
+  <div class="tab" onclick="switchTab('adaboost')">AdaBoost</div>
+  <div class="tab" onclick="switchTab('gradboost')">Gradient Boosting</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ TAB 1: Bias-Variance -->
+<div id="tab-bias-variance" class="panel active">
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3>Model Complexity vs. Error</h3>
+        <div class="controls">
+          <div class="control-group">
+            <label>Noise level</label>
+            <input type="range" id="bv-noise" min="0" max="50" value="15" oninput="drawBiasVariance()">
+          </div>
+        </div>
+        <canvas id="bv-canvas" width="480" height="300"></canvas>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-line" style="background:#ef4444"></div> Bias²</div>
+          <div class="legend-item"><div class="legend-line" style="background:#3b82f6"></div> Variance</div>
+          <div class="legend-item"><div class="legend-line" style="background:#a78bfa"></div> Noise (irreducible)</div>
+          <div class="legend-item"><div class="legend-line" style="background:#f59e0b"></div> Total Error</div>
+          <div class="legend-item"><div class="legend-line" style="background:#22c55e; border-top: 2px dashed #22c55e"></div> Optimal complexity</div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>What each ensemble method targets</h3>
+        <canvas id="bv-decomp" width="380" height="300"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="info-box">
+    Total test error = <strong>Bias²</strong> + <strong>Variance</strong> + <strong>Noise</strong>.
+    Noise is irreducible — no model can go below it.
+    <strong>Bagging</strong> reduces Variance (by averaging many high-variance models).
+    <strong>Boosting</strong> reduces Bias (by sequentially correcting systematic errors).
+    The optimal complexity minimises the sum of Bias² + Variance. Drag the noise slider to see how noise shifts the entire error floor.
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ TAB 2: Bagging -->
+<div id="tab-bagging" class="panel">
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3>Original Dataset & Bootstrap Samples</h3>
+        <div class="controls">
+          <div class="control-group">
+            <label>Trees</label>
+            <input type="range" id="bag-trees" min="1" max="15" value="5" oninput="updateBagging()">
+            <span id="bag-trees-val" style="font-size:0.82rem;color:#f1f5f9;min-width:18px">5</span>
+          </div>
+          <button onclick="regenerateBagging()">New Dataset</button>
+        </div>
+        <canvas id="bag-canvas" width="480" height="340"></canvas>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div> Class A</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div> Class B</div>
+          <div class="legend-item"><div class="legend-line" style="background:#94a3b8"></div> Individual stumps</div>
+          <div class="legend-item"><div class="legend-line" style="background:#f59e0b; height:4px"></div> Ensemble boundary</div>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Accuracy vs. Number of Trees</h3>
+        <canvas id="bag-acc-canvas" width="360" height="260"></canvas>
+        <div class="stat-row" id="bag-stats"></div>
+      </div>
+      <div class="card">
+        <h3>Out-of-Bag Coverage</h3>
+        <canvas id="bag-oob-canvas" width="360" height="120"></canvas>
+        <div class="info-box" style="margin-top:10px">
+          Each bootstrap sample contains ~63.2% unique points. The remaining ~36.8% (out-of-bag) can be used as a free validation set without ever holding out data.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ TAB 3: AdaBoost -->
+<div id="tab-adaboost" class="panel">
+  <div class="card">
+    <h3>AdaBoost — Step Through the Worked Example (10 points, 3 rounds)</h3>
+    <div class="controls">
+      <div class="step-indicator" id="ada-step-dots"></div>
+      <button onclick="adaPrev()" class="secondary">← Prev</button>
+      <button onclick="adaNext()">Next →</button>
+      <span id="adaStep">Round 0 — Initialization</span>
+    </div>
+    <div class="row">
+      <div class="col">
+        <canvas id="ada-canvas" width="480" height="260"></canvas>
+        <div class="legend" id="ada-legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div> Class +1</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div> Class −1</div>
+          <div class="legend-item" id="ada-leg-stump" style="display:none"><div class="legend-line" style="background:#f59e0b"></div> Current stump h_t</div>
+          <div class="legend-item" id="ada-leg-combo" style="display:none"><div class="legend-line" style="background:#22c55e; height:4px"></div> Ensemble boundary</div>
+        </div>
+        <div class="info-box" id="ada-info">Initialize all weights uniformly: each of the 10 training points gets weight w = 1/10 = 0.1. Bubble size is proportional to weight.</div>
+      </div>
+      <div class="col">
+        <table id="ada-table">
+          <thead>
+            <tr><th>i</th><th>x</th><th>y</th><th>Weight</th><th>h₁</th><th>h₂</th><th>h₃</th></tr>
+          </thead>
+          <tbody id="ada-tbody"></tbody>
+        </table>
+        <div class="stat-row" id="ada-stats"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ TAB 4: Gradient Boosting -->
+<div id="tab-gradboost" class="panel">
+  <div class="card">
+    <h3>Gradient Boosting — Residuals Shrinking Over Rounds</h3>
+    <div class="controls">
+      <div class="control-group">
+        <label>Round</label>
+        <input type="range" id="gb-round" min="0" max="6" value="0" oninput="drawGradBoost()">
+        <span id="gb-round-val" style="font-size:0.82rem;color:#f1f5f9;min-width:14px">0</span>
+      </div>
+      <div class="control-group">
+        <label>Learning rate η</label>
+        <input type="range" id="gb-lr" min="1" max="9" value="5" oninput="drawGradBoost()">
+        <span id="gb-lr-val" style="font-size:0.82rem;color:#f1f5f9;min-width:28px">0.5</span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col">
+        <canvas id="gb-pred-canvas" width="460" height="260"></canvas>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#60a5fa; border-radius:2px; width:14px; height:8px"></div> True y</div>
+          <div class="legend-item"><div class="legend-line" style="background:#f59e0b; height:3px"></div> Current prediction F_m</div>
+          <div class="legend-item"><div class="legend-line" style="background:#ef4444; border-top: 2px dashed #ef4444"></div> Residuals (arrows)</div>
+        </div>
+      </div>
+      <div class="col">
+        <canvas id="gb-mse-canvas" width="360" height="200"></canvas>
+        <div class="stat-row" id="gb-stats"></div>
+        <div class="info-box" id="gb-info" style="margin-top:12px">
+          Move the slider to watch predictions improve round by round. Each new tree fits the <strong>residuals</strong> — the gaps between the current prediction and the truth. With learning rate η, only a fraction of the correction is applied, preventing overfitting.
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Tree fitted to residuals at each round</h3>
+    <canvas id="gb-tree-canvas" width="900" height="140"></canvas>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// UTILITY
+// ─────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['bias-variance','bagging','adaboost','gradboost'][i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'bias-variance') drawBiasVariance();
+  if (name === 'bagging') { regenerateBagging(); }
+  if (name === 'adaboost') { adaStep = 0; renderAda(); }
+  if (name === 'gradboost') drawGradBoost();
+}
+
+function ctx(id) {
+  const c = document.getElementById(id);
+  const context = c.getContext('2d');
+  context.clearRect(0, 0, c.width, c.height);
+  return context;
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+// ─────────────────────────────────────────────────────────────
+// TAB 1 — BIAS VARIANCE
+// ─────────────────────────────────────────────────────────────
+function drawBiasVariance() {
+  const c = document.getElementById('bv-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  const noise = parseInt(document.getElementById('bv-noise').value) / 100;
+  const pad = { l: 50, r: 20, t: 20, b: 40 };
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+
+  const N = 100;
+  const xs = Array.from({length: N}, (_, i) => i / (N - 1));
+
+  function bias2(x) { return Math.pow(1 - x * 1.6, 2) * 0.7; }
+  function variance(x) { return Math.pow(x * 1.2, 2.2) * 0.5 + 0.02; }
+  function noiseVal() { return noise; }
+  function total(x) { return bias2(x) + variance(x) + noiseVal(); }
+
+  const maxY = 1.1;
+
+  function px(x) { return pad.l + x * iw; }
+  function py(y) { return pad.t + (1 - y / maxY) * ih; }
+
+  // grid
+  g.strokeStyle = '#1e2433'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = i * 0.25;
+    g.beginPath(); g.moveTo(pad.l, py(y)); g.lineTo(W - pad.r, py(y)); g.stroke();
+    g.fillStyle = '#475569'; g.font = '11px sans-serif'; g.textAlign = 'right';
+    g.fillText(y.toFixed(2), pad.l - 6, py(y) + 4);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const x = i / 5;
+    g.beginPath(); g.moveTo(px(x), pad.t); g.lineTo(px(x), H - pad.b); g.stroke();
+    g.fillStyle = '#475569'; g.font = '11px sans-serif'; g.textAlign = 'center';
+    g.fillText(['Low','','','','','High'][i], px(x), H - pad.b + 16);
+  }
+
+  // axes labels
+  g.fillStyle = '#94a3b8'; g.font = '12px sans-serif'; g.textAlign = 'center';
+  g.fillText('Model Complexity →', W / 2, H - 4);
+  g.save(); g.translate(14, H / 2); g.rotate(-Math.PI / 2);
+  g.fillText('Error', 0, 0); g.restore();
+
+  function drawCurve(fn, color, dash=[]) {
+    g.beginPath(); g.strokeStyle = color; g.lineWidth = 2;
+    if (dash.length) g.setLineDash(dash); else g.setLineDash([]);
+    xs.forEach((x, i) => { const y = fn(x); i === 0 ? g.moveTo(px(x), py(y)) : g.lineTo(px(x), py(y)); });
+    g.stroke(); g.setLineDash([]);
+  }
+
+  // noise fill
+  g.fillStyle = 'rgba(167,139,250,0.08)';
+  g.beginPath(); g.moveTo(px(0), py(noise)); g.lineTo(px(1), py(noise));
+  g.lineTo(px(1), py(0)); g.lineTo(px(0), py(0)); g.closePath(); g.fill();
+
+  drawCurve(bias2, '#ef4444');
+  drawCurve(variance, '#3b82f6');
+  drawCurve(() => noise, '#a78bfa', [6, 4]);
+  drawCurve(total, '#f59e0b');
+
+  // optimal point
+  let minTotal = Infinity, optX = 0;
+  xs.forEach(x => { const t = total(x); if (t < minTotal) { minTotal = t; optX = x; } });
+  g.strokeStyle = '#22c55e'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
+  g.beginPath(); g.moveTo(px(optX), pad.t); g.lineTo(px(optX), H - pad.b); g.stroke();
+  g.setLineDash([]);
+
+  // labels on right
+  const labelX = 0.98;
+  const labels = [['#ef4444', 'Bias²', bias2(labelX)], ['#3b82f6', 'Var', variance(labelX)],
+                  ['#a78bfa', 'Noise', noise], ['#f59e0b', 'Total', total(labelX)]];
+  labels.forEach(([col, name, yval]) => {
+    g.fillStyle = col; g.font = '11px sans-serif'; g.textAlign = 'right';
+    g.fillText(name, W - pad.r - 2, py(Math.min(yval, maxY * 0.97)) - 3);
+  });
+
+  // ─── Decomp bars
+  const bc = document.getElementById('bv-decomp');
+  const bg = bc.getContext('2d'); bg.clearRect(0, 0, bc.width, bc.height);
+  const BW = bc.width, BH = bc.height;
+
+  const models = [
+    { name: 'Shallow Tree\n(High Bias)', bias: 0.55, var: 0.08, target: 'bias' },
+    { name: 'Deep Tree\n(High Var)', bias: 0.05, var: 0.62, target: 'var' },
+    { name: 'Random\nForest', bias: 0.05, var: 0.12, target: 'both' },
+    { name: 'Gradient\nBoost', bias: 0.04, var: 0.09, target: 'both' },
+  ];
+  const bpad = { l: 30, r: 10, t: 30, b: 55 };
+  const bW = (BW - bpad.l - bpad.r) / models.length;
+  const bH = BH - bpad.t - bpad.b;
+  const maxErr = 0.8;
+
+  bg.fillStyle = '#64748b'; bg.font = '11px sans-serif'; bg.textAlign = 'center';
+  bg.fillText('Error decomposition by model type', BW / 2, 18);
+
+  models.forEach((m, i) => {
+    const x = bpad.l + i * bW + bW * 0.1;
+    const bw = bW * 0.8;
+    const totalH = (m.bias + m.var + noise) / maxErr * bH;
+    const varH = m.var / maxErr * bH;
+    const biasH = m.bias / maxErr * bH;
+    const noiseH = noise / maxErr * bH;
+    const y0 = bpad.t + bH;
+
+    bg.fillStyle = 'rgba(167,139,250,0.5)'; bg.fillRect(x, y0 - noiseH, bw, noiseH);
+    bg.fillStyle = 'rgba(239,68,68,0.7)'; bg.fillRect(x, y0 - noiseH - biasH, bw, biasH);
+    bg.fillStyle = 'rgba(59,130,246,0.7)'; bg.fillRect(x, y0 - noiseH - biasH - varH, bw, varH);
+
+    const lines = m.name.split('\n');
+    bg.fillStyle = '#94a3b8'; bg.font = '10px sans-serif'; bg.textAlign = 'center';
+    lines.forEach((l, li) => bg.fillText(l, x + bw / 2, BH - bpad.b + 14 + li * 13));
+
+    // reduction arrow
+    if (m.target !== 'bias') {
+      bg.fillStyle = '#3b82f6'; bg.font = '9px sans-serif';
+      if (m.name.includes('Forest') || m.name.includes('Boost')) {
+        bg.fillText('Bagging↓Var', x + bw / 2, y0 - noiseH - biasH - varH - 4);
+      }
+    }
+  });
+
+  // y axis
+  bg.strokeStyle = '#334155'; bg.lineWidth = 1;
+  [0, 0.2, 0.4, 0.6, 0.8].forEach(v => {
+    const y = bpad.t + bH - v / maxErr * bH;
+    bg.beginPath(); bg.moveTo(bpad.l - 5, y); bg.lineTo(BW - bpad.r, y); bg.stroke();
+    bg.fillStyle = '#475569'; bg.font = '10px sans-serif'; bg.textAlign = 'right';
+    bg.fillText(v.toFixed(1), bpad.l - 7, y + 3);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// TAB 2 — BAGGING
+// ─────────────────────────────────────────────────────────────
+let bagData = [];
+let bagAccHistory = [];
+
+function generateBagData() {
+  bagData = [];
+  for (let i = 0; i < 40; i++) {
+    const cls = Math.random() < 0.5 ? 0 : 1;
+    const cx = cls === 0 ? 0.3 : 0.7;
+    bagData.push({ x: cx + (Math.random() - 0.5) * 0.45, y: 0.3 + Math.random() * 0.55, cls });
+  }
+}
+
+function bootstrapSample(data) {
+  return Array.from({length: data.length}, () => data[Math.floor(Math.random() * data.length)]);
+}
+
+function trainStump(data) {
+  let best = { err: Infinity, threshold: 0.5, axis: 'x', flip: 1 };
+  ['x', 'y'].forEach(axis => {
+    const vals = data.map(d => d[axis]).sort((a, b) => a - b);
+    for (let i = 0; i < vals.length - 1; i++) {
+      const t = (vals[i] + vals[i + 1]) / 2;
+      [1, -1].forEach(flip => {
+        let err = 0;
+        data.forEach(d => { const pred = (d[axis] < t ? 1 : 0) * flip + (flip === -1 ? 1 : 0); if (pred !== d.cls) err++; });
+        if (err < best.err) best = { err, threshold: t, axis, flip };
+      });
+    }
+  });
+  return best;
+}
+
+function predictStump(stump, pt) {
+  const v = stump.axis === 'x' ? pt.x : pt.y;
+  return v < stump.threshold ? stump.flip === 1 ? 0 : 1 : stump.flip === 1 ? 1 : 0;
+}
+
+let bagStumps = [];
+function regenerateBagging() { generateBagData(); bagAccHistory = []; updateBagging(); }
+
+function updateBagging() {
+  const T = parseInt(document.getElementById('bag-trees').value);
+  document.getElementById('bag-trees-val').textContent = T;
+
+  // train T stumps
+  while (bagStumps.length < T) {
+    const sample = bootstrapSample(bagData);
+    bagStumps.push(trainStump(sample));
+  }
+  bagStumps = bagStumps.slice(0, T);
+
+  // compute test accuracy on training data (proxy)
+  let correct = 0;
+  bagData.forEach(d => {
+    const votes = bagStumps.map(s => predictStump(s, d));
+    const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
+    if ((avg >= 0.5 ? 1 : 0) === d.cls) correct++;
+  });
+  const acc = correct / bagData.length;
+
+  if (bagAccHistory.length < T) bagAccHistory.push(acc);
+
+  document.getElementById('bag-stats').innerHTML = `
+    <div class="stat"><div class="stat-label">Trees</div><div class="stat-value">${T}</div></div>
+    <div class="stat"><div class="stat-label">Accuracy</div><div class="stat-value">${(acc * 100).toFixed(1)}%</div></div>
+  `;
+
+  drawBagging(T);
+  drawBagAcc();
+  drawOOB();
+}
+
+function drawBagging(T) {
+  const c = document.getElementById('bag-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  const pad = 30;
+
+  function toScreen(pt) {
+    return { sx: pad + pt.x * (W - 2 * pad), sy: pad + (1 - pt.y) * (H - 2 * pad) };
+  }
+
+  // decision background via grid
+  const res = 60;
+  for (let gi = 0; gi <= res; gi++) {
+    for (let gj = 0; gj <= res; gj++) {
+      const pt = { x: gi / res, y: gj / res };
+      const votes = bagStumps.slice(0, T).map(s => predictStump(s, pt));
+      const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
+      g.fillStyle = avg > 0.5
+        ? `rgba(248,113,113,${0.08 + avg * 0.14})`
+        : `rgba(96,165,250,${0.08 + (1 - avg) * 0.14})`;
+      const { sx, sy } = toScreen(pt);
+      g.fillRect(sx - 4, sy - 4, 8, 8);
+    }
+  }
+
+  // individual stump lines (up to 8 shown)
+  bagStumps.slice(0, Math.min(T, 8)).forEach(s => {
+    g.strokeStyle = 'rgba(148,163,184,0.25)'; g.lineWidth = 1;
+    g.beginPath();
+    if (s.axis === 'x') {
+      const sx = toScreen({ x: s.threshold, y: 0 }).sx;
+      g.moveTo(sx, pad); g.lineTo(sx, H - pad);
+    } else {
+      const sy = toScreen({ x: 0, y: s.threshold }).sy;
+      g.moveTo(pad, sy); g.lineTo(W - pad, sy);
+    }
+    g.stroke();
+  });
+
+  // ensemble boundary (thicker)
+  const res2 = 200;
+  for (let gi = 0; gi < res2; gi++) {
+    const pt0 = { x: gi / res2, y: 0 };
+    const pt1 = { x: (gi + 1) / res2, y: 0 };
+    // vertical sweep
+    let lastSign = null;
+    for (let gj = 0; gj <= res2; gj++) {
+      const p = { x: gi / res2, y: gj / res2 };
+      const votes = bagStumps.slice(0, T).map(s => predictStump(s, p));
+      const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
+      const sign = avg > 0.5;
+      if (lastSign !== null && sign !== lastSign) {
+        const { sx, sy } = toScreen(p);
+        g.fillStyle = '#f59e0b'; g.fillRect(sx - 1, sy - 1, 3, 3);
+      }
+      lastSign = sign;
+    }
+  }
+
+  // data points
+  bagData.forEach(d => {
+    const { sx, sy } = toScreen(d);
+    g.beginPath(); g.arc(sx, sy, 5, 0, 2 * Math.PI);
+    g.fillStyle = d.cls === 0 ? '#3b82f6' : '#ef4444';
+    g.fill(); g.strokeStyle = '#0f1117'; g.lineWidth = 1; g.stroke();
+  });
+}
+
+function drawBagAcc() {
+  const c = document.getElementById('bag-acc-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  const pad = { l: 40, r: 15, t: 15, b: 30 };
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+
+  g.fillStyle = '#475569'; g.font = '11px sans-serif'; g.textAlign = 'center';
+  g.fillText('Accuracy vs. Trees', W / 2, 12);
+
+  [0.5, 0.6, 0.7, 0.8, 0.9, 1.0].forEach(v => {
+    const y = pad.t + (1 - (v - 0.5) / 0.5) * ih;
+    g.strokeStyle = '#1e2433'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke();
+    g.fillStyle = '#475569'; g.font = '10px sans-serif'; g.textAlign = 'right';
+    g.fillText((v * 100).toFixed(0) + '%', pad.l - 4, y + 3);
+  });
+
+  if (bagAccHistory.length < 2) return;
+  g.strokeStyle = '#22c55e'; g.lineWidth = 2; g.beginPath();
+  bagAccHistory.forEach((a, i) => {
+    const x = pad.l + (i / (bagAccHistory.length - 1)) * iw;
+    const y = pad.t + (1 - (a - 0.5) / 0.5) * ih;
+    i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+  });
+  g.stroke();
+
+  g.fillStyle = '#94a3b8'; g.font = '10px sans-serif'; g.textAlign = 'center';
+  g.fillText('Number of Trees', W / 2, H - 5);
+}
+
+function drawOOB() {
+  const c = document.getElementById('bag-oob-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  const T = parseInt(document.getElementById('bag-trees').value);
+  const n = bagData.length;
+  const barH = 16, startY = 20;
+
+  g.fillStyle = '#94a3b8'; g.font = '11px sans-serif'; g.textAlign = 'left';
+  g.fillText('Expected OOB exclusion per point (with ' + T + ' trees):', 8, 14);
+
+  // P(excluded from all T trees) = (1 - 1/n)^(n*T/n) ≈ e^{-T} when n large
+  // simpler: P(excluded from one tree) = (1-1/n)^n ≈ 0.368
+  // P(excluded from all T trees) = 0.368^T
+  const pExcludeOneTree = Math.pow(1 - 1 / n, n);
+  const pOOBAll = Math.pow(pExcludeOneTree, T); // never used as OOB for any tree
+
+  g.fillStyle = '#334155'; g.fillRect(8, startY, W - 16, barH); // total
+  g.fillStyle = '#22c55e'; g.fillRect(8, startY, (1 - pExcludeOneTree) * (W - 16), barH); // in at least 1 tree
+  g.fillStyle = '#64748b'; g.font = '10px sans-serif'; g.textAlign = 'left';
+  g.fillText('In ≥1 bootstrap sample', 10, startY + 11);
+  g.textAlign = 'right';
+  g.fillText(((1 - pExcludeOneTree) * 100).toFixed(1) + '% per tree', W - 10, startY + 11);
+
+  g.fillStyle = '#334155'; g.fillRect(8, startY + barH + 6, W - 16, barH);
+  g.fillStyle = '#f59e0b'; g.fillRect(8, startY + barH + 6, (1 - pOOBAll) * (W - 16), barH);
+  g.fillStyle = '#64748b'; g.textAlign = 'left'; g.font = '10px sans-serif';
+  g.fillText('Has ≥1 OOB validation (across all trees)', 10, startY + barH + 17);
+  g.textAlign = 'right';
+  g.fillText(((1 - pOOBAll) * 100).toFixed(1) + '%', W - 10, startY + barH + 17);
+}
+
+generateBagData();
+
+// ─────────────────────────────────────────────────────────────
+// TAB 3 — ADABOOST
+// ─────────────────────────────────────────────────────────────
+// Dataset: x=1..10, y=[+1,+1,+1,-1,-1,-1,+1,+1,+1,-1]
+const ADA_X = [1,2,3,4,5,6,7,8,9,10];
+const ADA_Y = [1,1,1,-1,-1,-1,1,1,1,-1];
+
+// Pre-computed rounds
+const ADA_ROUNDS = [
+  // Round 1: h1: x<=3.5 → +1 else -1, eps=0.3, alpha=0.424
+  {
+    stump: { threshold: 3.5, predLeft: 1, axis: 'x' },
+    eps: 0.300, alpha: 0.424,
+    correct: [0,1,2,3,4,5,9], wrong: [6,7,8],
+    weightsAfter: [0.0714,0.0714,0.0714,0.0714,0.0714,0.0714,0.1667,0.1667,0.1667,0.0714],
+    info: '<strong>Round 1 — h₁: predict +1 if x ≤ 3.5, else −1</strong><br>Weighted error ε₁ = 3 × 0.1 = 0.300<br>Classifier weight α₁ = ½ ln(0.7/0.3) = 0.424<br>Points 7,8,9 (misclassified) have their weights doubled to 0.1667.'
+  },
+  // Round 2: h2: x>=6.5 → +1 else -1, eps=0.2856, alpha=0.459
+  {
+    stump: { threshold: 6.5, predLeft: -1, axis: 'x' },
+    eps: 0.2856, alpha: 0.459,
+    correct: [3,4,5,6,7,8], wrong: [0,1,2,9],
+    weightsAfter: [0.1251,0.1251,0.1251,0.0499,0.0499,0.0499,0.1167,0.1167,0.1167,0.1251],
+    info: '<strong>Round 2 — h₂: predict +1 if x ≥ 6.5, else −1</strong><br>Points 7,8,9 are now correctly classified (their high weight guided this choice).<br>Weighted error ε₂ = 4 × 0.0714 = 0.2856<br>Classifier weight α₂ = 0.459<br>Points 1,2,3,10 now carry high weight (0.1251 each).'
+  },
+  // Round 3: h3: x<=9.5 → +1 else -1, eps=0.1497, alpha=0.869
+  {
+    stump: { threshold: 9.5, predLeft: 1, axis: 'x' },
+    eps: 0.1497, alpha: 0.869,
+    correct: [0,1,2,6,7,8,9], wrong: [3,4,5],
+    weightsAfter: [0.0735,0.0735,0.0735,0.1668,0.1668,0.1668,0.0686,0.0686,0.0686,0.0735],
+    info: '<strong>Round 3 — h₃: predict +1 if x ≤ 9.5, else −1</strong><br>This classifies +1 for x=1..9 and −1 for x=10. Points 4,5,6 (y=−1) are now wrong.<br>Weighted error ε₃ = 3 × 0.0499 = 0.1497 — the lowest yet!<br>Classifier weight α₃ = 0.869 — highest weight, because this round was most accurate.'
+  }
+];
+
+const ADA_FINAL = '0.424·h₁ + 0.459·h₂ + 0.869·h₃  →  all 10 correct!';
+
+let adaStep = 0; // 0=init, 1=round1, 2=round2, 3=round3, 4=final
+const ADA_TOTAL_STEPS = 5;
+
+function getWeights(step) {
+  if (step === 0) return Array(10).fill(0.1);
+  return ADA_ROUNDS[Math.min(step - 1, 2)].weightsAfter;
+}
+
+function adaPrev() { if (adaStep > 0) { adaStep--; renderAda(); } }
+function adaNext() { if (adaStep < ADA_TOTAL_STEPS - 1) { adaStep++; renderAda(); } }
+
+function renderAda() {
+  // step dots
+  const dots = document.getElementById('ada-step-dots');
+  dots.innerHTML = '';
+  for (let i = 0; i < ADA_TOTAL_STEPS; i++) {
+    const d = document.createElement('div');
+    d.className = 'step-dot' + (i === adaStep ? ' active' : i < adaStep ? ' done' : '');
+    dots.appendChild(d);
+  }
+
+  const stepNames = ['Round 0 — Initialization','Round 1 — h₁: x ≤ 3.5','Round 2 — h₂: x ≥ 6.5','Round 3 — h₃: x ≤ 9.5','Final Ensemble'];
+  document.getElementById('adaStep').textContent = stepNames[adaStep];
+
+  // show/hide legend items
+  document.getElementById('ada-leg-stump').style.display = adaStep > 0 && adaStep < 4 ? '' : 'none';
+  document.getElementById('ada-leg-combo').style.display = adaStep === 4 ? '' : 'none';
+
+  const weights = getWeights(adaStep);
+  drawAdaCanvas(weights);
+  renderAdaTable(weights);
+  renderAdaStats();
+  renderAdaInfo();
+}
+
+function predictH(round, x) {
+  const s = ADA_ROUNDS[round].stump;
+  return x < s.threshold ? s.predLeft : -s.predLeft;
+}
+
+function drawAdaCanvas(weights) {
+  const c = document.getElementById('ada-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  const padL = 40, padR = 20, padT = 20, padB = 30;
+  const iw = W - padL - padR, ih = H - padT - padB;
+
+  // x axis
+  g.strokeStyle = '#334155'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(padL, padT + ih); g.lineTo(W - padR, padT + ih); g.stroke();
+  for (let x = 1; x <= 10; x++) {
+    const sx = padL + ((x - 0.5) / 10) * iw;
+    g.fillStyle = '#475569'; g.font = '11px sans-serif'; g.textAlign = 'center';
+    g.fillText(x, sx, H - 8);
+    g.strokeStyle = '#1e2433'; g.beginPath(); g.moveTo(sx, padT); g.lineTo(sx, padT + ih); g.stroke();
+  }
+  g.fillStyle = '#475569'; g.font = '10px sans-serif'; g.textAlign = 'center';
+  g.fillText('x →', W / 2, H - 0);
+
+  // background coloring for ensemble (step 4)
+  if (adaStep === 4) {
+    for (let xi = 0; xi < 10; xi++) {
+      const x = xi + 1;
+      const h1 = predictH(0, x + 0.5);
+      const h2 = predictH(1, x + 0.5);
+      const h3 = predictH(2, x + 0.5);
+      const score = 0.424 * h1 + 0.459 * h2 + 0.869 * h3;
+      const sx = padL + (xi / 10) * iw;
+      g.fillStyle = score > 0 ? 'rgba(96,165,250,0.12)' : 'rgba(248,113,113,0.12)';
+      g.fillRect(sx, padT, iw / 10, ih);
+    }
+  }
+
+  // current stump boundary
+  if (adaStep > 0 && adaStep < 4) {
+    const round = ADA_ROUNDS[adaStep - 1];
+    const sx = padL + ((round.stump.threshold - 0.5) / 10) * iw;
+    g.strokeStyle = '#f59e0b'; g.lineWidth = 2.5; g.setLineDash([6, 3]);
+    g.beginPath(); g.moveTo(sx, padT); g.lineTo(sx, padT + ih); g.stroke();
+    g.setLineDash([]);
+    // label
+    g.fillStyle = '#f59e0b'; g.font = '11px sans-serif'; g.textAlign = 'left';
+    g.fillText(`h${adaStep} (α=${round.alpha})`, sx + 4, padT + 14);
+  }
+
+  // data points — sized by weight
+  const maxW = Math.max(...weights);
+  ADA_X.forEach((x, i) => {
+    const sx = padL + ((x - 0.5) / 10) * iw + iw / 20;
+    const sy = padT + ih / 2;
+    const r = 6 + (weights[i] / maxW) * 14;
+    const cls = ADA_Y[i] === 1;
+
+    // wrong highlight ring
+    if (adaStep > 0 && adaStep < 4) {
+      const round = ADA_ROUNDS[adaStep - 1];
+      if (round.wrong.includes(i)) {
+        g.beginPath(); g.arc(sx, sy, r + 4, 0, 2 * Math.PI);
+        g.strokeStyle = '#ef4444'; g.lineWidth = 2; g.stroke();
+      }
+    }
+
+    g.beginPath(); g.arc(sx, sy, r, 0, 2 * Math.PI);
+    g.fillStyle = cls ? '#3b82f6' : '#ef4444';
+    g.fill(); g.strokeStyle = '#0f1117'; g.lineWidth = 1.5; g.stroke();
+
+    g.fillStyle = '#f1f5f9'; g.font = `${Math.max(9, Math.round(r * 0.8))}px sans-serif`;
+    g.textAlign = 'center';
+    g.fillText(cls ? '+' : '−', sx, sy + r * 0.35);
+  });
+
+  // weight labels
+  g.fillStyle = '#64748b'; g.font = '9px sans-serif'; g.textAlign = 'center';
+  ADA_X.forEach((x, i) => {
+    const sx = padL + ((x - 0.5) / 10) * iw + iw / 20;
+    g.fillText(weights[i].toFixed(3), sx, padT + ih / 2 + 24);
+  });
+}
+
+function renderAdaTable(weights) {
+  const tbody = document.getElementById('ada-tbody');
+  const alphas = ADA_ROUNDS.map(r => r.alpha);
+  let html = '';
+  ADA_X.forEach((x, i) => {
+    const wrongNow = adaStep > 0 && adaStep < 4 && ADA_ROUNDS[adaStep - 1].wrong.includes(i);
+    const cls = wrongNow ? 'wrong' : '';
+    const h1 = adaStep >= 1 ? (predictH(0, x) === 1 ? '+1' : '−1') : '';
+    const h2 = adaStep >= 2 ? (predictH(1, x) === 1 ? '+1' : '−1') : '';
+    const h3 = adaStep >= 3 ? (predictH(2, x) === 1 ? '+1' : '−1') : '';
+
+    let finalClass = '';
+    if (adaStep === 4) {
+      const score = 0.424 * predictH(0, x) + 0.459 * predictH(1, x) + 0.869 * predictH(2, x);
+      finalClass = (score > 0) === (ADA_Y[i] === 1) ? '' : 'wrong';
+    }
+
+    html += `<tr class="${adaStep === 4 ? finalClass : cls}">
+      <td>${i + 1}</td><td>${x}</td>
+      <td style="color:${ADA_Y[i]===1?'#60a5fa':'#f87171'}">${ADA_Y[i]===1?'+1':'−1'}</td>
+      <td>${weights[i].toFixed(4)}</td>
+      <td>${h1}</td><td>${h2}</td><td>${h3}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+}
+
+function renderAdaStats() {
+  const el = document.getElementById('ada-stats');
+  if (adaStep === 0) { el.innerHTML = ''; return; }
+  if (adaStep === 4) {
+    el.innerHTML = `<div class="stat"><div class="stat-label">Ensemble Accuracy</div><div class="stat-value" style="color:#22c55e">100%</div></div>
+    <div class="stat"><div class="stat-label">Rounds used</div><div class="stat-value">3</div></div>`;
+    return;
+  }
+  const r = ADA_ROUNDS[adaStep - 1];
+  el.innerHTML = `
+    <div class="stat"><div class="stat-label">Weighted Error ε</div><div class="stat-value">${r.eps.toFixed(4)}</div></div>
+    <div class="stat"><div class="stat-label">Alpha α</div><div class="stat-value">${r.alpha.toFixed(3)}</div></div>
+    <div class="stat"><div class="stat-label">Wrong</div><div class="stat-value" style="color:#f87171">${r.wrong.length}</div></div>
+  `;
+}
+
+function renderAdaInfo() {
+  const el = document.getElementById('ada-info');
+  if (adaStep === 0) {
+    el.innerHTML = 'Initialize all weights uniformly: each of the 10 training points gets weight <strong>w = 1/10 = 0.1</strong>. Bubble size is proportional to weight.';
+  } else if (adaStep < 4) {
+    el.innerHTML = ADA_ROUNDS[adaStep - 1].info;
+  } else {
+    el.innerHTML = `<strong>Final ensemble:</strong> H(x) = sign(0.424·h₁(x) + 0.459·h₂(x) + 0.869·h₃(x))<br><br>
+    All 10 points are correctly classified. No single stump could achieve this, but their weighted combination can because each stump covers a different region of x.
+    Points 4,5,6 are correctly classified because: −0.424 − 0.459 + 0.869 = <strong>−0.014 < 0 → class −1</strong> (barely).`;
+  }
+}
+
+// init step dots
+(function() {
+  const dots = document.getElementById('ada-step-dots');
+  for (let i = 0; i < ADA_TOTAL_STEPS; i++) {
+    const d = document.createElement('div');
+    d.className = 'step-dot' + (i === 0 ? ' active' : '');
+    dots.appendChild(d);
+  }
+  renderAda();
+})();
+
+// ─────────────────────────────────────────────────────────────
+// TAB 4 — GRADIENT BOOSTING
+// ─────────────────────────────────────────────────────────────
+// Dataset: x=1..4, y=[3,1,5,7]
+const GB_X = [1, 2, 3, 4];
+const GB_Y = [3, 1, 5, 7];
+
+function computeGBState(T, eta) {
+  // depth-2 tree that perfectly separates each point (leaf per point)
+  // F_m(x_i) = mean + eta * sum_{k=1..m} residual_k_at_i
+  // With depth-2 and 4 unique points, each round the tree assigns the exact residual to each leaf
+  let F = Array(4).fill(4); // mean=4
+  const history = [{ preds: [...F], residuals: GB_Y.map((y, i) => y - F[i]), mse: mse(F) }];
+
+  for (let m = 0; m < T; m++) {
+    const residuals = GB_Y.map((y, i) => y - F[i]);
+    // With a depth-2 tree and 4 unique points, each point is its own leaf: leaf value = residual
+    F = F.map((f, i) => f + eta * residuals[i]);
+    const newRes = GB_Y.map((y, i) => y - F[i]);
+    history.push({ preds: [...F], residuals: newRes, mse: mse(F) });
+  }
+  return history;
+}
+
+function mse(preds) {
+  return GB_Y.reduce((s, y, i) => s + Math.pow(y - preds[i], 2), 0) / GB_Y.length;
+}
+
+function drawGradBoost() {
+  const round = parseInt(document.getElementById('gb-round').value);
+  const etaRaw = parseInt(document.getElementById('gb-lr').value);
+  const eta = etaRaw / 10;
+  document.getElementById('gb-round-val').textContent = round;
+  document.getElementById('gb-lr-val').textContent = eta.toFixed(1);
+
+  const history = computeGBState(6, eta);
+  const state = history[round];
+  const prevState = round > 0 ? history[round - 1] : null;
+
+  document.getElementById('gb-stats').innerHTML = `
+    <div class="stat"><div class="stat-label">Round</div><div class="stat-value">${round}</div></div>
+    <div class="stat"><div class="stat-label">MSE</div><div class="stat-value">${state.mse.toFixed(4)}</div></div>
+    <div class="stat"><div class="stat-label">η</div><div class="stat-value">${eta}</div></div>
+  `;
+
+  if (round > 0) {
+    const prev = history[round - 1];
+    document.getElementById('gb-info').innerHTML =
+      `<strong>Round ${round}:</strong> Residuals from round ${round-1}: [${prev.residuals.map(r => r.toFixed(2)).join(', ')}]<br>
+      Tree fits each point to its residual. Update: F${round}(xᵢ) = F${round-1}(xᵢ) + ${eta} × residual<br>
+      New predictions: [${state.preds.map(p => p.toFixed(2)).join(', ')}]<br>
+      MSE reduced: ${history[round-1].mse.toFixed(3)} → <strong>${state.mse.toFixed(3)}</strong>`;
+  } else {
+    document.getElementById('gb-info').innerHTML =
+      `<strong>Round 0 — Initialization:</strong> F₀(x) = mean(y) = ${GB_Y.reduce((a,b)=>a+b,0)/GB_Y.length} for all x.<br>
+      Residuals = [${state.residuals.map(r => r.toFixed(2)).join(', ')}]<br>
+      MSE = ${state.mse.toFixed(3)}`;
+  }
+
+  drawGBPred(state, prevState, round);
+  drawGBMSE(history, round);
+  drawGBTree(round, eta, history);
+}
+
+function drawGBPred(state, prevState, round) {
+  const c = document.getElementById('gb-pred-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  const padL = 50, padR = 20, padT = 20, padB = 35;
+  const iw = W - padL - padR, ih = H - padT - padB;
+
+  const minY = -2, maxY = 10;
+  const xs = [1, 2, 3, 4];
+
+  function sx(x) { return padL + ((x - 0.5) / 4) * iw; }
+  function sy(y) { return padT + (1 - (y - minY) / (maxY - minY)) * ih; }
+
+  // grid
+  [-2,0,2,4,6,8,10].forEach(v => {
+    g.strokeStyle = '#1e2433'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(padL, sy(v)); g.lineTo(W - padR, sy(v)); g.stroke();
+    g.fillStyle = '#475569'; g.font = '10px sans-serif'; g.textAlign = 'right';
+    g.fillText(v, padL - 5, sy(v) + 3);
+  });
+  xs.forEach(x => {
+    g.strokeStyle = '#1e2433'; g.beginPath(); g.moveTo(sx(x), padT); g.lineTo(sx(x), padT + ih); g.stroke();
+    g.fillStyle = '#475569'; g.font = '11px sans-serif'; g.textAlign = 'center';
+    g.fillText('x=' + x, sx(x), H - 6);
+  });
+
+  // residual arrows
+  if (state.residuals) {
+    xs.forEach((x, i) => {
+      const y0 = state.preds[i];
+      const y1 = GB_Y[i];
+      if (Math.abs(y1 - y0) > 0.01) {
+        g.strokeStyle = '#ef4444'; g.lineWidth = 1.5; g.setLineDash([4, 2]);
+        g.beginPath(); g.moveTo(sx(x), sy(y0)); g.lineTo(sx(x), sy(y1)); g.stroke();
+        g.setLineDash([]);
+        // arrowhead
+        const dir = y1 > y0 ? -1 : 1;
+        const ax = sx(x), ay = sy(y1);
+        g.fillStyle = '#ef4444';
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax - 4, ay + dir * 8); g.lineTo(ax + 4, ay + dir * 8); g.fill();
+        // residual label
+        g.fillStyle = '#f87171'; g.font = '9px sans-serif'; g.textAlign = 'left';
+        g.fillText((y1 - y0 > 0 ? '+' : '') + (y1 - y0).toFixed(2), sx(x) + 6, (sy(y0) + sy(y1)) / 2 + 3);
+      }
+    });
+  }
+
+  // prediction line
+  g.strokeStyle = '#f59e0b'; g.lineWidth = 2.5; g.setLineDash([]);
+  g.beginPath();
+  xs.forEach((x, i) => { i === 0 ? g.moveTo(sx(x), sy(state.preds[i])) : g.lineTo(sx(x), sy(state.preds[i])); });
+  g.stroke();
+
+  // true y bars
+  xs.forEach((x, i) => {
+    g.fillStyle = 'rgba(96,165,250,0.7)';
+    g.fillRect(sx(x) - 10, Math.min(sy(GB_Y[i]), sy(0)), 20, Math.abs(sy(0) - sy(GB_Y[i])));
+    g.fillStyle = '#93c5fd'; g.font = '11px sans-serif'; g.textAlign = 'center';
+    g.fillText('y=' + GB_Y[i], sx(x), sy(GB_Y[i]) - 5);
+  });
+
+  // prediction dots
+  xs.forEach((x, i) => {
+    g.beginPath(); g.arc(sx(x), sy(state.preds[i]), 5, 0, 2 * Math.PI);
+    g.fillStyle = '#f59e0b'; g.fill();
+    g.fillStyle = '#fbbf24'; g.font = '10px sans-serif'; g.textAlign = 'center';
+    g.fillText(state.preds[i].toFixed(2), sx(x), sy(state.preds[i]) + 15);
+  });
+
+  g.fillStyle = '#94a3b8'; g.font = '11px sans-serif'; g.textAlign = 'right';
+  g.fillText('F₀(x)=4', padL - 3, sy(4) - 3);
+  g.strokeStyle = '#475569'; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath(); g.moveTo(padL, sy(4)); g.lineTo(W - padR, sy(4)); g.stroke();
+  g.setLineDash([]);
+
+  g.fillStyle = '#64748b'; g.font = '11px sans-serif'; g.textAlign = 'center';
+  g.fillText('y (value)', 14, H / 2);
+}
+
+function drawGBMSE(history, currentRound) {
+  const c = document.getElementById('gb-mse-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+  const pad = { l: 45, r: 15, t: 20, b: 30 };
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+
+  const maxMSE = history[0].mse * 1.05;
+
+  g.fillStyle = '#475569'; g.font = '11px sans-serif'; g.textAlign = 'center';
+  g.fillText('MSE over Rounds', W / 2, 13);
+
+  for (let v = 0; v <= 5; v++) {
+    const frac = v / 5;
+    const y = pad.t + ih - frac * ih;
+    g.strokeStyle = '#1e2433'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke();
+    g.fillStyle = '#475569'; g.font = '10px sans-serif'; g.textAlign = 'right';
+    g.fillText((frac * maxMSE).toFixed(1), pad.l - 4, y + 3);
+  }
+
+  g.strokeStyle = '#3b82f6'; g.lineWidth = 2; g.beginPath();
+  history.forEach((h, i) => {
+    const x = pad.l + (i / (history.length - 1)) * iw;
+    const y = pad.t + (1 - h.mse / maxMSE) * ih;
+    i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+  });
+  g.stroke();
+
+  // current round dot
+  const cx = pad.l + (currentRound / (history.length - 1)) * iw;
+  const cy = pad.t + (1 - history[currentRound].mse / maxMSE) * ih;
+  g.beginPath(); g.arc(cx, cy, 5, 0, 2 * Math.PI);
+  g.fillStyle = '#f59e0b'; g.fill();
+
+  g.fillStyle = '#94a3b8'; g.font = '10px sans-serif'; g.textAlign = 'center';
+  g.fillText('Round →', W / 2, H - 5);
+}
+
+function drawGBTree(round, eta, history) {
+  const c = document.getElementById('gb-tree-canvas');
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height;
+
+  if (round === 0) {
+    g.fillStyle = '#64748b'; g.font = '13px sans-serif'; g.textAlign = 'center';
+    g.fillText('Move to Round ≥ 1 to see the fitted tree', W / 2, H / 2);
+    return;
+  }
+
+  const res = history[round - 1].residuals;
+  // Tree: root split x<=2.5, then x<=1.5 (left) and x<=3.5 (right)
+  const nodeW = 90, nodeH = 36, hGap = 60, vGap = 44;
+  const rootX = W / 2, rootY = 20;
+
+  function drawNode(x, y, text, subtext, color='#252d3d') {
+    g.fillStyle = color; g.beginPath();
+    roundRect(g, x - nodeW/2, y, nodeW, nodeH, 6); g.fill();
+    g.strokeStyle = '#334155'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = '#e2e8f0'; g.font = '11px monospace'; g.textAlign = 'center';
+    g.fillText(text, x, y + 15);
+    if (subtext) { g.fillStyle = '#94a3b8'; g.font = '10px sans-serif'; g.fillText(subtext, x, y + 29); }
+  }
+
+  function drawEdge(x1, y1, x2, y2, label) {
+    g.strokeStyle = '#334155'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    if (label) {
+      const mx = (x1+x2)/2, my = (y1+y2)/2;
+      g.fillStyle = '#64748b'; g.font = '10px sans-serif'; g.textAlign = 'center';
+      g.fillText(label, mx, my);
+    }
+  }
+
+  // root
+  drawNode(rootX, rootY, 'x ≤ 2.5?', `Residuals: [${res.map(r=>r.toFixed(1)).join(',')}]`);
+
+  // left subtree
+  const leftX = rootX - 200, leftY = rootY + nodeH + vGap;
+  drawEdge(rootX, rootY + nodeH, leftX, leftY, 'Yes');
+  drawNode(leftX, leftY, 'x ≤ 1.5?', `res: [${res[0].toFixed(1)},${res[1].toFixed(1)}]`);
+
+  // left-left leaf (x=1)
+  const llX = leftX - 90, llY = leftY + nodeH + vGap;
+  drawEdge(leftX, leftY + nodeH, llX, llY, 'Yes');
+  drawNode(llX, llY, `leaf: ${res[0].toFixed(2)}`, `x=1, F += ${(eta*res[0]).toFixed(2)}`, '#1e3a5f');
+
+  // left-right leaf (x=2)
+  const lrX = leftX + 90, lrY = leftY + nodeH + vGap;
+  drawEdge(leftX, leftY + nodeH, lrX, lrY, 'No');
+  drawNode(lrX, lrY, `leaf: ${res[1].toFixed(2)}`, `x=2, F += ${(eta*res[1]).toFixed(2)}`, '#1e3a5f');
+
+  // right subtree
+  const rightX = rootX + 200, rightY = rootY + nodeH + vGap;
+  drawEdge(rootX, rootY + nodeH, rightX, rightY, 'No');
+  drawNode(rightX, rightY, 'x ≤ 3.5?', `res: [${res[2].toFixed(1)},${res[3].toFixed(1)}]`);
+
+  // right-left leaf (x=3)
+  const rlX = rightX - 90, rlY = rightY + nodeH + vGap;
+  drawEdge(rightX, rightY + nodeH, rlX, rlY, 'Yes');
+  drawNode(rlX, rlY, `leaf: ${res[2].toFixed(2)}`, `x=3, F += ${(eta*res[2]).toFixed(2)}`, '#1e3a5f');
+
+  // right-right leaf (x=4)
+  const rrX = rightX + 90, rrY = rightY + nodeH + vGap;
+  drawEdge(rightX, rightY + nodeH, rrX, rrY, 'No');
+  drawNode(rrX, rrY, `leaf: ${res[3].toFixed(2)}`, `x=4, F += ${(eta*res[3]).toFixed(2)}`, '#1e3a5f');
+
+  // round label
+  g.fillStyle = '#94a3b8'; g.font = '11px sans-serif'; g.textAlign = 'left';
+  g.fillText(`Tree h${round} fitted to residuals from round ${round-1}. η = ${eta}`, 10, H - 6);
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, y + h - r);
+  g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r);
+  g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+
+// ─── init
+drawBiasVariance();
+regenerateBagging();
+</script>
+</body>
+</html>
