@@ -11,7 +11,7 @@ Me (Master's student in AI/CS) learning ML fundamental algorithms in detail.
 - K-means
 - Naive Bayes
 - Decision Trees ✓
-- Ensembles
+- Ensembles ✓
 - Support Vector Machines
 - Artificial Neural Networks
 - Advanced Deep Learning
@@ -44,6 +44,7 @@ I learn best by understanding mechanics before abstractions. When I ask you to e
 - **Connections to related concepts** — what this leads to, what it compares to.
 - **When to use this vs alternatives** — concrete trade-offs, not vague "it depends."
 - **Brief industry applications** — how these concepts are used in real systems.
+- **Practical implementation** — a self-contained code example using a small open-source dataset (e.g. from `sklearn.datasets`) and a modern library (scikit-learn, PyTorch). Include: the full runnable code, the actual printed output, and a line-by-line explanation of every non-obvious decision in the code and what the output tells us.
 - If there is a whole new related topic that would overwhelm even an ambitious student, you can suggest it as an optional rabbit hole at the end.
 
 ### Explanation structure

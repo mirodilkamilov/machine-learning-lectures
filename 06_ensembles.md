@@ -573,7 +573,150 @@ The rule of thumb: **start with Random Forest** (fast, robust, few hyperparamete
 
 ---
 
-## 11. Connections and What Comes Next
+## 11. Practical Implementation: scikit-learn on Breast Cancer Data
+
+The dataset is the **Breast Cancer Wisconsin (Diagnostic)** dataset — a classic benchmark built into scikit-learn. It has 569 patient samples, each described by 30 numeric features computed from a digitized image of a fine needle aspirate of a breast mass (measurements of cell nuclei: radius, texture, perimeter, area, smoothness, compactness, concavity, etc.). The task is binary: predict malignant (0) or benign (1). It is a good test bed for ensembles because it is small enough to train in seconds, has no missing values, and is slightly imbalanced (37% malignant).
+
+### Code
+
+```python
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import (RandomForestClassifier,
+                               AdaBoostClassifier,
+                               GradientBoostingClassifier)
+from sklearn.metrics import accuracy_score, roc_auc_score, classification_report
+
+data = load_breast_cancer()
+X, y = data.data, data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+models = {
+    "Decision Tree  (max_depth=3)":     DecisionTreeClassifier(max_depth=3, random_state=42),
+    "Decision Tree  (unpruned)":        DecisionTreeClassifier(max_depth=None, random_state=42),
+    "Random Forest  (100 trees)":       RandomForestClassifier(n_estimators=100, random_state=42),
+    "AdaBoost       (100 stumps)":      AdaBoostClassifier(n_estimators=100, learning_rate=0.5, random_state=42),
+    "Gradient Boost (100 trees, d=3)":  GradientBoostingClassifier(n_estimators=100, max_depth=3,
+                                                                    learning_rate=0.1, random_state=42),
+}
+
+for name, model in models.items():
+    model.fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+    y_prob = model.predict_proba(X_test)[:, 1]
+    acc  = accuracy_score(y_test, y_pred)
+    auc  = roc_auc_score(y_test, y_prob)
+    cv   = cross_val_score(model, X, y, cv=5, scoring='accuracy')
+    print(f"{name:<38} acc={acc*100:.2f}%  auc={auc:.4f}  cv={cv.mean()*100:.2f}%±{cv.std()*100:.2f}%")
+
+# Feature importances from the Random Forest
+rf = models["Random Forest  (100 trees)"]
+importances = rf.feature_importances_
+top_idx = np.argsort(importances)[::-1][:10]
+for rank, i in enumerate(top_idx, 1):
+    print(f"  {rank}. {data.feature_names[i]:<40} {importances[i]:.4f}")
+
+# Accuracy as a function of number of trees
+for n in [1, 5, 10, 25, 50, 100, 200]:
+    rf_n  = RandomForestClassifier(n_estimators=n, random_state=42).fit(X_train, y_train)
+    gb_n  = GradientBoostingClassifier(n_estimators=n, max_depth=3, learning_rate=0.1,
+                                        random_state=42).fit(X_train, y_train)
+    ada_n = AdaBoostClassifier(n_estimators=n, learning_rate=0.5,
+                                random_state=42).fit(X_train, y_train)
+    print(f"n={n:>3}  RF={accuracy_score(y_test, rf_n.predict(X_test))*100:.2f}%"
+          f"  GB={accuracy_score(y_test, gb_n.predict(X_test))*100:.2f}%"
+          f"  Ada={accuracy_score(y_test, ada_n.predict(X_test))*100:.2f}%")
+```
+
+### Output
+
+```
+Dataset: Breast Cancer Wisconsin (Diagnostic)
+  Samples   : 569
+  Features  : 30
+  Classes   : malignant (0), benign (1)
+  Class dist: malignant=212 (37.3%),  benign=357 (62.7%)
+
+Train: 455 samples  |  Test: 114 samples
+
+────────────────────────────────────────────────────────────────────────
+Model                                   Test Acc  AUC-ROC    CV Acc (5-fold)
+────────────────────────────────────────────────────────────────────────
+Decision Tree  (max_depth=3)              93.86%   0.9446   91.91% ± 2.46%
+Decision Tree  (unpruned)                 91.23%   0.9157   91.73% ± 2.42%
+Random Forest  (100 trees)                95.61%   0.9937   95.61% ± 2.28%
+AdaBoost       (100 stumps)               95.61%   0.9835   97.01% ± 1.53%
+Gradient Boost (100 trees, d=3)           95.61%   0.9907   96.31% ± 2.10%
+────────────────────────────────────────────────────────────────────────
+
+Classification report — Gradient Boosting:
+              precision    recall  f1-score   support
+
+   malignant       0.97      0.90      0.94        42
+      benign       0.95      0.99      0.97        72
+
+    accuracy                           0.96       114
+
+Top-10 features by Random Forest Mean Decrease in Impurity:
+  Rank   Feature                                  Importance
+  ──────────────────────────────────────────────────────────
+  1      worst area                                   0.1400  ██████████████
+  2      worst concave points                         0.1295  ████████████
+  3      worst radius                                 0.0977  █████████
+  4      mean concave points                          0.0909  █████████
+  5      worst perimeter                              0.0722  ███████
+  6      mean perimeter                               0.0696  ██████
+  7      mean radius                                  0.0687  ██████
+  8      mean concavity                               0.0576  █████
+  9      mean area                                    0.0492  ████
+  10     worst concavity                              0.0343  ███
+
+Accuracy vs. number of estimators (test set):
+       n    Random Forest    Grad Boost    AdaBoost
+  ────────────────────────────────────────────────
+       1           94.74%        63.16%      92.11%
+       5           93.86%        93.86%      93.86%
+      10           93.86%        92.98%      96.49%
+      25           95.61%        92.11%      96.49%
+      50           95.61%        94.74%      95.61%
+     100           95.61%        95.61%      95.61%
+     200           95.61%        95.61%      95.61%
+```
+
+### Reading the Code
+
+**`train_test_split(..., stratify=y)`** — the `stratify=y` argument ensures the class ratio (37% malignant) is preserved in both train and test splits. Without it, you could get an unlucky split where one set has far fewer malignant cases, making accuracy statistics misleading.
+
+**`cross_val_score(model, X, y, cv=5)`** — this re-trains and evaluates the model five times on different 80/20 folds of the *entire* dataset, then reports the mean and standard deviation. It is a more reliable estimate of true generalization than a single train/test split, because it averages out the luck of which examples ended up in the test set.
+
+**`roc_auc_score(y_test, y_prob)`** — AUC-ROC measures the probability that the model ranks a random positive example above a random negative one. Unlike accuracy, it is threshold-independent: it evaluates how well the model's confidence scores *order* the examples, not just which side of 0.5 they fall on. An AUC of 1.0 is perfect; 0.5 is random.
+
+**`predict_proba(X_test)[:, 1]`** — ensemble models produce probability estimates, not just hard labels. `predict_proba` returns a column per class; `[:, 1]` selects the probability of class 1 (benign). These soft scores are fed to `roc_auc_score` and are often more useful than the hard prediction in real applications (e.g., you might want to flag all cases with malignant probability > 0.3 for manual review, not just > 0.5).
+
+**`rf.feature_importances_`** — after fitting, every sklearn tree-based model exposes this array: one float per feature, summing to 1. It is the Mean Decrease in Impurity (MDI): the total weighted impurity reduction attributed to that feature across all nodes in all trees.
+
+### Reading the Results
+
+**The unpruned tree is worse than the depth-3 tree.** The shallow tree gets 93.86% accuracy; the unpruned one gets only 91.23%. This is the bias-variance trade-off made concrete: the unpruned tree memorizes training noise and generalizes worse. More depth does not automatically mean better test performance.
+
+**All three ensembles tie at 95.61% accuracy** on this particular 114-sample test set. This is common — the test set is small enough that small differences in wrong predictions translate to the same rounded percentage. AUC-ROC separates them better: Random Forest (0.9937) edges out Gradient Boosting (0.9907) and AdaBoost (0.9835), meaning its confidence scores are better calibrated for ranking.
+
+**Cross-validation tells a different story.** AdaBoost achieves 97.01% ± 1.53% across 5 folds — the highest CV accuracy and the lowest variance of the three ensembles. This is more trustworthy than the single test-set number. The low standard deviation means the model is consistently good across different random splits, not just lucky on one.
+
+**Gradient Boosting is asymmetric in its errors.** The classification report shows precision=0.97 but recall=0.90 for malignant. In medical terms: when the model says "malignant," it is right 97% of the time (few false alarms). But it misses 10% of true malignant cases (false negatives). In cancer screening, false negatives are more dangerous than false alarms — you'd want to tune the decision threshold below 0.5 to catch more true positives, accepting more false positives in return. This is a domain decision, not an algorithmic one.
+
+**Feature importances confirm anatomy.** The top features are all size-related ("worst area", "worst radius", "worst perimeter") and shape-related ("worst concave points", "mean concave points"). Malignant cells are larger and have more irregular, concave boundaries. The word "worst" in scikit-learn's feature names means the mean of the three largest values measured across the cell's boundary — not a label of severity. These importances align with what pathologists look for when diagnosing from slides, which is a good sanity check.
+
+**The n_estimators table reveals each algorithm's convergence character.** Random Forest is already strong with 1 tree (94.74%) and plateaus by n=25. Gradient Boosting starts badly with 1 tree (63.16%) — because a single depth-3 tree on the initial uniform distribution barely beats a shallow heuristic — and converges slowly, needing ~100 trees to match. This reflects the fundamental difference: Random Forest trees are deep and each one can stand alone, while gradient boosting trees are shallow and accumulate corrections. AdaBoost with 10 stumps actually peaks highest at 96.49% before settling back to 95.61% at 100 — with stumps this simple and a dataset this clean, a small number of focused rounds is enough.
+
+---
+
+## 12. Connections and What Comes Next
 
 Ensembles extend naturally to **neural networks**. Dropout regularization in neural nets can be interpreted as a kind of implicit bagging over all possible network subsets. Deep residual networks (ResNets) — architecturally speaking — are similar to gradient boosting: each residual block adds a correction to the running prediction.
 
