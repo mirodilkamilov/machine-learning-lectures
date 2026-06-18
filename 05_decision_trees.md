@@ -437,7 +437,7 @@ CART chooses the split that maximizes the **Gini gain**:
 
 $$\Delta G = G(S) - \frac{|S_L|}{|S|} G(S_L) - \frac{|S_R|}{|S|} G(S_R)$$
 
-where $G(S) = 1 - \sum_k p_k^2$.
+where $G(S) = 1 - \sum_k p_k^2$, $S_L$ and $S_R$ are left and right sub-sets respectively.
 
 **On the Play Tennis dataset:** $G(S) = 1 - (9/14)^2 - (5/14)^2 = 1 - 0.413 - 0.128 = 0.459$
 
@@ -579,7 +579,7 @@ In practice, **maximum depth and minimum samples per leaf are the two most impac
 - You have very noisy labels — the tree will overfit to the noise even with pruning.
 
 **Decision trees vs logistic regression:**
-- Trees handle non-linear relationships and interactions natively; logistic regression is linear (though you can add interaction features manually).
+- Trees handle non-linear relationships and interactions natively; logistic regression is linear (though you can add interaction features manually in pre-processing step, e.g. Outlook_Sunny x Humidity_High or sq.ft. x year_built).
 - Logistic regression extrapolates smoothly beyond the training range; trees predict a constant per leaf and cannot extrapolate.
 - Logistic regression is more stable (lower variance).
 - Trees are easier to interpret for non-statisticians.

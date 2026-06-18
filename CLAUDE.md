@@ -95,6 +95,7 @@ The idea here is: the explanation should be more friendlier to the reader who is
 - If a topic naturally splits into sub-topics (e.g. ID3 → C4.5 → CART), cover all of them in the same response — don't make me ask for each one separately
 - Good progressive flow and coherence throughout — each section should build on the previous
 - No comments in code unless the why is genuinely non-obvious
+- At the very end, add brief summary section
 
 ### Do not
 
@@ -111,3 +112,17 @@ The idea here is: the explanation should be more friendlier to the reader who is
 - **Pseudocode needs prose companions**: each non-obvious line or edge case in pseudocode needs a plain-English explanation and, where possible, a backward reference to the worked example ("you saw this at the Overcast branch").
 - **Numerical examples must be complete**: don't summarize arithmetic — show every intermediate value. E.g., if computing H(S), show the full expansion.
 - **Gain Ratio and similar nuances need concrete counter-examples**: abstract descriptions of why a heuristic exists are not enough. Show a specific numerical case where things go wrong without the fix, then show the fix working.
+- **Examples must match the claim**: if the text says "X wins" or "Y is better", verify this against the actual numbers shown. A stated conclusion that contradicts the math in the same paragraph is worse than no conclusion.
+- **Analogies and comparisons must be situationally valid**: before writing a comparison (e.g. "2 examples vs 200 examples"), check whether the scenario you're describing can actually arise in context. A comparison that would never occur in practice confuses more than it clarifies.
+- **Introductions must precede mechanics**: before explaining *how* something works, state *what* it is doing and *why* at a high level. The reader should know the goal before seeing the mechanism.
+
+### Self-review checklist (run before finalizing any explanation)
+
+After drafting a section, re-read it and verify:
+
+0. **Overall coherence** as well as **coherence within the sections**
+1. **Math–prose consistency**: does every stated conclusion match the numbers on the page? Check all "X wins", "Y is better", "this gives Z" claims against the actual computed values.
+2. **Example completeness**: does each example reach a conclusion? An example that identifies a setup but stops before showing what happens with it is incomplete.
+3. **Scenario validity**: is the comparison or scenario being illustrated one that can actually occur? If not, replace it with one that can.
+4. **What-before-how**: does each subsection open with what it is doing before explaining how? A reader landing cold on any paragraph should understand the goal within the first two sentences.
+5. **Abstract claims have concrete backing**: every claim like "this penalizes small samples" or "this collapses at large n" should be demonstrated with a number, not just asserted.
