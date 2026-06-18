@@ -91,11 +91,11 @@ The idea here is: the explanation should be more friendlier to the reader who is
 
 - Prose explanations in simple terms, not bullet dumps
 - Use math notation when it adds precision, but always explain it in words right after
-- Create a visual/interactive widget for any concept that benefits from seeing it (trees, distributions, algorithms) — write an `.html` file and link it from the `.md`
 - If a topic naturally splits into sub-topics (e.g. ID3 → C4.5 → CART), cover all of them in the same response — don't make me ask for each one separately
 - Good progressive flow and coherence throughout — each section should build on the previous
 - No comments in code unless the why is genuinely non-obvious
 - At the very end, add brief summary section
+- Create a visual/interactive widget for any concept that benefits from seeing it (trees, distributions, algorithms) — write an `.html` file and link it from the `.md`. Do this in a **separate follow-up request** after the user confirms the written explanation looks good, not in the same response as the main explanation.
 
 ### Do not
 
