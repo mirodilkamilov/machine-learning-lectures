@@ -345,7 +345,17 @@ For our dataset:
 - GainRatio(Outlook) = 0.246 / 1.577 = **0.156**
 - GainRatio(Humidity) = 0.151 / 1.0 = **0.151** (binary feature: SplitInfo = 1.0)
 
-Outlook still wins, but now a hypothetical unique ID feature ($\text{GainRatio} \approx 0.940/3.807 = 0.247$) is only marginally better. Gain Ratio fixes the unique-ID problem, but introduces a new one: a feature with a very *unequal* split — say 99% of examples go left, 1% go right — has a tiny SplitInfo, so even a negligible IG gets amplified into a large Gain Ratio.
+On this 14-example dataset, the hypothetical unique ID feature ($\text{GainRatio} \approx 0.940/3.807 = 0.247$) would *still* beat Outlook (0.156). So has Gain Ratio actually fixed anything?
+
+Yes — but the fix is **asymptotic, not absolute**. Notice that:
+
+$$\text{GainRatio(unique ID)} = \frac{H(S)}{\log_2 n}$$
+
+This comes directly from the definitions. A unique-ID feature with $n$ examples creates $n$ branches, each containing one example — perfectly pure, so every child entropy is 0 and $\text{IG} = H(S) - 0 = H(S)$. Each value appears exactly once, so $|S_v|/|S| = 1/n$ for every branch, giving $\text{SplitInfo} = -n \cdot \frac{1}{n}\log_2\frac{1}{n} = \log_2 n$. Dividing: $H(S)/\log_2 n$.
+
+The numerator $H(S)$ is bounded (at most $\log_2 K$ for $K$ classes), while the denominator $\log_2 n$ grows without bound as the number of unique values grows with the dataset. On 14 examples: GainRatio ≈ 0.247. On 1,000 examples: $0.940 / \log_2 1000 \approx 0.094$, which falls below any genuinely informative feature. On 10,000 examples: $\approx 0.071$. The unique-ID advantage collapses as dataset size grows. The Tennis dataset has only 14 rows — too small for the penalty to be decisive — but at realistic production dataset sizes, no true unique-ID feature survives Gain Ratio.
+
+Gain Ratio does, however, introduce a new problem: a feature with a very *unequal* split — say 99% of examples go left, 1% go right — has a tiny SplitInfo, so even a negligible IG gets amplified into a large Gain Ratio.
 
 **Concrete example of SplitInfo inflation.** Suppose you have 100 examples and are choosing between two features:
 
@@ -372,25 +382,44 @@ Without any guard, Feature A *wins* — despite carrying almost no useful inform
 
 ID3 only handles categorical features. C4.5 handles **continuous (numeric) features** by finding the best binary threshold. For a continuous feature $A$, C4.5 tries every value between adjacent sorted values as a split point $t$, computing the information gain of the binary split $A \leq t$ vs $A > t$, and picks the best $t$.
 
-More precisely, if the sorted unique values of $A$ are $v_1 < v_2 < \cdots < v_n$, the candidate thresholds are the midpoints $\frac{v_i + v_{i+1}}{2}$ between adjacent values where the class label changes. This makes the search efficient: you only need to try thresholds at class boundaries.
+More precisely, C4.5 sorts all unique values $v_1 < v_2 < \cdots < v_n$ and evaluates the binary split $A \leq t$ vs $A > t$ for candidate thresholds at the midpoints between adjacent values. The key efficiency insight: you only need to try midpoints **where the class label changes** between $v_i$ and $v_{i+1}$. If two adjacent values share the same label, any threshold between them produces the exact same partition — the same examples fall left and right — so the IG is identical regardless of which midpoint you pick. Only a label flip between adjacent sorted values creates a genuinely different split worth evaluating.
 
-For example, if Temperature (treated as Celsius numbers: 20, 22, 25, 28) splits into {20:No, 22:No, 25:Yes, 28:Yes}, the only meaningful threshold to try is between 22 and 25, i.e., $t = 23.5$.
+For example, Temperature (Celsius) with labels {20:No, 22:No, 25:Yes, 28:Yes} has three adjacent pairs. The pair (20→22) is No→No and the pair (25→28) is Yes→Yes — no partition change, skip them. Only (22→25) flips No→Yes, so the sole candidate is $t = 23.5$. C4.5 then computes the IG of the binary split Temperature ≤ 23.5 vs Temperature > 23.5 and uses that as this feature's score in the split selection at this node.
 
-Unlike ID3, C4.5 can reuse continuous features on different branches (since each use is a different threshold), but typically won't reuse them on the same branch.
+Unlike ID3, which removes a used feature from the candidate set entirely, C4.5 can revisit a continuous feature on different branches — each use commits to a different threshold — but won't split on the same feature twice along the same root-to-leaf path.
 
 ### Problem 3: Missing Values
 
-C4.5 handles missing feature values during training using a **probabilistic approach**: when computing the information gain for a feature with some missing values, C4.5 assigns a fractional example to each branch in proportion to the branch sizes seen in non-missing examples. For prediction, a test example with a missing feature value also follows all branches with fractional weights, and the final prediction aggregates across leaf votes weighted by those fractions.
+Real datasets have gaps. C4.5 handles missing feature values in two places: while building the tree (training) and when classifying new examples (prediction).
+
+**During training.** Suppose C4.5 is evaluating a split on Humidity at some node with 10 examples, but 2 of them are missing Humidity entirely. Of the 8 non-missing examples, 5 go to the High branch and 3 go to the Normal branch — a 62.5% / 37.5% split. C4.5 doesn't discard the 2 missing examples; instead it sends each one to *both* branches with fractional weight: 0.625 to High and 0.375 to Normal. The effective branch sizes become High = 5 + 2×0.625 = 6.25 and Normal = 3 + 2×0.375 = 3.75. IG is then computed using these fractional counts as if they were real example counts. The intuition: we don't know which branch a missing example belongs to, so we spread it across branches according to what we *do* know from the examples that aren't missing.
+
+**During prediction.** If a new test example is missing Humidity, it can't follow one branch — so C4.5 sends it down *all* branches simultaneously with the same fractional weights (0.625 High, 0.375 Normal). Each branch eventually reaches a leaf with a class vote. The final prediction is a weighted sum of those votes. For example, if the High leaf says Yes and the Normal leaf says No, the score for Yes is 0.625 and for No is 0.375 — the model predicts Yes.
 
 ### Pruning in C4.5: Error-Based Pruning
 
 ID3 grows the tree until every leaf is pure, which invariably overfits. C4.5 uses **error-based pruning (EBP)**, which is a post-pruning method — grow the full tree first, then prune.
 
-For each leaf, C4.5 computes a **pessimistic error estimate** using the binomial confidence interval. If a leaf has $n$ training examples and $e$ errors, the observed error is $e/n$, but the upper confidence bound (at 25% significance level, Quinlan's default) is:
+The pruning step walks the tree bottom-up. At each internal node it asks: *would replacing this entire subtree with a single leaf make things worse?* If not, prune — swap the subtree out for a leaf that predicts the majority class of all the examples that fell here. To answer that question, C4.5 needs a way to estimate how each leaf will perform on **unseen** data, not just on the training set it was built from. That estimated future error is what drives every pruning decision.
+
+**Why raw training error isn't enough.** A fully-grown tree often ends up with many tiny leaves — sometimes just 2 or 3 examples each — all perfectly pure on the training set. On training data these leaves look flawless. But a leaf built from 2 examples might just happen to have the same label by coincidence; it is far less trustworthy than a leaf built from 50 examples with a similarly low error rate. The trouble is that raw training error cannot tell them apart — 0 errors out of 2 looks just as good as 0 errors out of 50. If we compared subtrees using raw training error, the subtree (with its many tiny pure leaves) would always tie or beat the merged leaf, so we'd never prune anything. We need a measure that penalizes small, fragile leaves.
+
+**The pessimistic error estimate.** C4.5 replaces the observed error rate with the upper bound of a confidence interval — an estimate of how bad the true error on unseen data could plausibly be. For a leaf with $n$ training examples and $e$ errors ($z \approx 0.69$, Quinlan's default corresponding to 75% confidence):
 
 $$\text{pessimistic error} = \frac{e + z^2/2 + z\sqrt{e(n-e)/n + z^2/4}}{n + z^2}$$
 
-where $z \approx 0.69$ for the 25% level. This gives a pessimistic estimate of the true error, accounting for small sample sizes. A subtree is pruned (replaced by a leaf with the majority class) if its combined pessimistic error is no worse than the sum of its children's pessimistic errors. This process propagates bottom-up until no more pruning reduces the pessimistic estimate.
+**Concrete example.** A leaf with $n = 5$ examples and $e = 0$ errors looks perfect — 0% observed error. Plug in:
+
+$$= \frac{0 + 0.238 + 0.69\sqrt{0 + 0.119}}{5 + 0.476} = \frac{0.476}{5.476} \approx 0.087$$
+
+C4.5 estimates this leaf will make about **8.7% errors** on unseen data despite being pure, because 5 examples is a tiny sample to trust. Run the same formula with $n = 50, e = 0$ and you get $\approx 0.9\%$ — a much smaller penalty for the same purity, because 50 examples is more convincing.
+
+**The pruning decision.** EBP works bottom-up. At each internal node, C4.5 compares two options:
+
+- **Keep the subtree:** sum up (pessimistic error rate × leaf size) across every leaf below this node.
+- **Replace with a single leaf:** compute the pessimistic error of one merged leaf covering all those same examples.
+
+If the merged leaf's total pessimistic errors is no larger than the subtree's sum, prune — the subtree is adding complexity without earning it in terms of expected real-world accuracy. After pruning a node, its parent is re-evaluated, and this propagates upward until nothing is left to prune.
 
 ---
 
