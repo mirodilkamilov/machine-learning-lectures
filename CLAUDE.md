@@ -27,6 +27,10 @@ Each topic gets two files:
 
 The `.md` file links to the `.html` file at the top.
 
+The `resources/` directory also contains two subdirectories:
+- `resources/images/` — static images (e.g. matplotlib plots) referenced by `.html` files; use relative path `images/filename.png` from within the HTML
+- `resources/scripts/` — Python scripts that generate those images; scripts use `OUT = '../images'` as their output path so they can be run from the `scripts/` directory
+
 There is also a shared `resources/styles.css` that all `.html` files link to. Add `<link rel="stylesheet" href="styles.css">` in the `<head>` and put only topic-specific styles in the inline `<style>` block.
 
 **What styles.css already provides** (do not re-declare these):

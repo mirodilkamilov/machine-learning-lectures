@@ -67,41 +67,29 @@
   <div class="row">
     <div class="col">
       <div class="card">
-        <h3>Original Dataset & Bootstrap Samples</h3>
-        <div class="controls">
-          <div class="control-group">
-            <label>Trees</label>
-            <input type="range" id="bag-trees" min="1" max="15" value="5" oninput="updateBagging()">
-            <span id="bag-trees-val" style="font-size:0.82rem;color:#f1f5f9;min-width:18px">5</span>
-          </div>
-          <button onclick="regenerateBagging()">New Dataset</button>
-        </div>
-        <canvas id="bag-canvas" width="480" height="340"></canvas>
-        <div class="legend">
-          <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div> Class A</div>
-          <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div> Class B</div>
-          <div class="legend-item"><div class="legend-line" style="background:#94a3b8"></div> Individual stumps</div>
-          <div class="legend-item"><div class="legend-line" style="background:#f59e0b; height:4px"></div> Ensemble boundary</div>
-        </div>
-        <div class="info-box">
-          Each tree is a <strong>decision stump</strong> — a single threshold cut on one feature (the thin grey lines). Alone, each stump is weak. Together, they vote: the background colour shows the <strong>majority-vote prediction</strong> at every point. The thick yellow line is where the vote flips from one class to the other — the ensemble boundary. Drag the slider to add trees and watch the boundary stabilise; click <strong>New Dataset</strong> to see how it shifts with different random data.
+        <h3>Bootstrap Sampling</h3>
+        <img src="images/bag_bootstrap.png" alt="Bootstrap sampling illustration"
+             style="width:100%; border-radius:6px; display:block; margin-top:4px;">
+        <div class="info-box" style="margin-top:12px">
+          Each sample draws 10 points <strong>with replacement</strong> from the original 10 — so some appear twice or more (gold border, ×count) and some are never drawn (<em>OOB</em>). Each tree trains on one sample, so it sees a slightly different view of the data. That diversity is what makes averaging useful: if all trees were identical there would be nothing to gain.
         </div>
       </div>
     </div>
     <div class="col">
       <div class="card">
-        <h3>Accuracy vs. Number of Trees</h3>
-        <canvas id="bag-acc-canvas" width="360" height="260"></canvas>
-        <div class="stat-row" id="bag-stats"></div>
-        <div class="info-box">
-          <strong>How to read this:</strong> the green line tracks training accuracy (% of points correctly classified by majority vote) as you add more trees. It almost always rises steeply at first — even 2–3 trees cancel out many individual errors — then <strong>flattens out</strong> as additional trees stop changing the majority vote. This flattening is the key insight of bagging: the variance reduction saturates. Drag the slider left and right to build the curve one tree at a time.
+        <h3>Decision boundary at different ensemble sizes</h3>
+        <img src="images/bag_boundary.png" alt="Decision boundary panels"
+             style="width:100%; border-radius:6px; display:block; margin-top:4px;">
+        <div class="info-box" style="margin-top:10px">
+          A single deep tree (T=1) memorises the training data — its boundary is jagged and overfitted to noise. As more bootstrap trees are averaged, errors from individual trees cancel and the boundary smooths out, learning the true underlying shape rather than noise.
         </div>
       </div>
-      <div class="card">
-        <h3>Out-of-Bag (OOB) Coverage</h3>
-        <canvas id="bag-oob-canvas" width="360" height="120"></canvas>
+      <div class="card" style="margin-top:14px">
+        <h3>Test accuracy vs. number of trees</h3>
+        <img src="images/bag_accuracy.png" alt="Accuracy vs trees curve"
+             style="width:100%; border-radius:6px; display:block; margin-top:4px;">
         <div class="info-box" style="margin-top:10px">
-          Each bootstrap sample is drawn <strong>with replacement</strong> from the 40 training points, so on average ~63.2% of points appear in any one sample — the rest are <strong>out-of-bag (OOB)</strong>. Those OOB points were never seen by that tree, so they act as a held-out validation set for free. With enough trees, every point ends up OOB for at least one tree, giving a nearly unbiased accuracy estimate without ever setting aside a separate test set.
+          Individual deep trees (dashed red + shaded band) vary widely across random seeds — that variability is the variance bagging targets. The ensemble (green) rises quickly above this noise and plateaus; adding more trees never hurts but gains diminish. The OOB estimate (gold dots) tracks test accuracy closely without needing a separate validation set.
         </div>
       </div>
     </div>
@@ -341,228 +329,10 @@ function drawBiasVariance() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// TAB 2 — BAGGING
+// TAB 2 — BAGGING (static matplotlib images)
 // ─────────────────────────────────────────────────────────────
-let bagData = [];
-let bagAccHistory = [];
 
-function generateBagData() {
-  bagData = [];
-  for (let i = 0; i < 40; i++) {
-    const cls = Math.random() < 0.5 ? 0 : 1;
-    const cx = cls === 0 ? 0.3 : 0.7;
-    bagData.push({ x: cx + (Math.random() - 0.5) * 0.45, y: 0.3 + Math.random() * 0.55, cls });
-  }
-}
-
-function bootstrapSample(data) {
-  return Array.from({length: data.length}, () => data[Math.floor(Math.random() * data.length)]);
-}
-
-function trainStump(data) {
-  let best = { err: Infinity, threshold: 0.5, axis: 'x', flip: 1 };
-  ['x', 'y'].forEach(axis => {
-    const vals = data.map(d => d[axis]).sort((a, b) => a - b);
-    for (let i = 0; i < vals.length - 1; i++) {
-      const t = (vals[i] + vals[i + 1]) / 2;
-      [1, -1].forEach(flip => {
-        let err = 0;
-        data.forEach(d => { const pred = (d[axis] < t ? 1 : 0) * flip + (flip === -1 ? 1 : 0); if (pred !== d.cls) err++; });
-        if (err < best.err) best = { err, threshold: t, axis, flip };
-      });
-    }
-  });
-  return best;
-}
-
-function predictStump(stump, pt) {
-  const v = stump.axis === 'x' ? pt.x : pt.y;
-  const left = stump.flip === 1 ? 1 : 0;
-  return v < stump.threshold ? left : 1 - left;
-}
-
-let bagStumps = [];
-function regenerateBagging() {
-  generateBagData();
-  bagAccHistory = [];
-  bagStumps = [];
-  const T = parseInt(document.getElementById('bag-trees').value);
-  for (let t = 1; t <= T; t++) {
-    bagStumps.push(trainStump(bootstrapSample(bagData)));
-    let correct = 0;
-    bagData.forEach(d => {
-      const votes = bagStumps.slice(0, t).map(s => predictStump(s, d));
-      const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
-      if ((avg >= 0.5 ? 1 : 0) === d.cls) correct++;
-    });
-    bagAccHistory.push(correct / bagData.length);
-  }
-  updateBagging();
-}
-
-function updateBagging() {
-  const T = parseInt(document.getElementById('bag-trees').value);
-  document.getElementById('bag-trees-val').textContent = T;
-
-  // train T stumps
-  while (bagStumps.length < T) {
-    const sample = bootstrapSample(bagData);
-    bagStumps.push(trainStump(sample));
-  }
-  bagStumps = bagStumps.slice(0, T);
-
-  // compute test accuracy on training data (proxy)
-  let correct = 0;
-  bagData.forEach(d => {
-    const votes = bagStumps.map(s => predictStump(s, d));
-    const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
-    if ((avg >= 0.5 ? 1 : 0) === d.cls) correct++;
-  });
-  const acc = correct / bagData.length;
-
-  if (bagAccHistory.length < T) bagAccHistory.push(acc);
-
-  document.getElementById('bag-stats').innerHTML = `
-    <div class="stat"><div class="stat-label">Trees</div><div class="stat-value">${T}</div></div>
-    <div class="stat"><div class="stat-label">Accuracy</div><div class="stat-value">${(acc * 100).toFixed(1)}%</div></div>
-  `;
-
-  drawBagging(T);
-  drawBagAcc();
-  drawOOB();
-}
-
-function drawBagging(T) {
-  const c = document.getElementById('bag-canvas');
-  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
-  const W = c.width, H = c.height;
-  const pad = 30;
-
-  function toScreen(pt) {
-    return { sx: pad + pt.x * (W - 2 * pad), sy: pad + (1 - pt.y) * (H - 2 * pad) };
-  }
-
-  // decision background via grid
-  const res = 60;
-  for (let gi = 0; gi <= res; gi++) {
-    for (let gj = 0; gj <= res; gj++) {
-      const pt = { x: gi / res, y: gj / res };
-      const votes = bagStumps.slice(0, T).map(s => predictStump(s, pt));
-      const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
-      g.fillStyle = avg > 0.5
-        ? `rgba(248,113,113,${0.08 + avg * 0.14})`
-        : `rgba(96,165,250,${0.08 + (1 - avg) * 0.14})`;
-      const { sx, sy } = toScreen(pt);
-      g.fillRect(sx - 4, sy - 4, 8, 8);
-    }
-  }
-
-  // individual stump lines (up to 8 shown)
-  bagStumps.slice(0, Math.min(T, 8)).forEach(s => {
-    g.strokeStyle = 'rgba(148,163,184,0.25)'; g.lineWidth = 1;
-    g.beginPath();
-    if (s.axis === 'x') {
-      const sx = toScreen({ x: s.threshold, y: 0 }).sx;
-      g.moveTo(sx, pad); g.lineTo(sx, H - pad);
-    } else {
-      const sy = toScreen({ x: 0, y: s.threshold }).sy;
-      g.moveTo(pad, sy); g.lineTo(W - pad, sy);
-    }
-    g.stroke();
-  });
-
-  // ensemble boundary (thicker)
-  const res2 = 200;
-  for (let gi = 0; gi < res2; gi++) {
-    const pt0 = { x: gi / res2, y: 0 };
-    const pt1 = { x: (gi + 1) / res2, y: 0 };
-    // vertical sweep
-    let lastSign = null;
-    for (let gj = 0; gj <= res2; gj++) {
-      const p = { x: gi / res2, y: gj / res2 };
-      const votes = bagStumps.slice(0, T).map(s => predictStump(s, p));
-      const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
-      const sign = avg > 0.5;
-      if (lastSign !== null && sign !== lastSign) {
-        const { sx, sy } = toScreen(p);
-        g.fillStyle = '#f59e0b'; g.fillRect(sx - 1, sy - 1, 3, 3);
-      }
-      lastSign = sign;
-    }
-  }
-
-  // data points
-  bagData.forEach(d => {
-    const { sx, sy } = toScreen(d);
-    g.beginPath(); g.arc(sx, sy, 5, 0, 2 * Math.PI);
-    g.fillStyle = d.cls === 0 ? '#3b82f6' : '#ef4444';
-    g.fill(); g.strokeStyle = '#0f1117'; g.lineWidth = 1; g.stroke();
-  });
-}
-
-function drawBagAcc() {
-  const c = document.getElementById('bag-acc-canvas');
-  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
-  const W = c.width, H = c.height;
-  const pad = { l: 40, r: 15, t: 15, b: 30 };
-  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
-
-  g.fillStyle = '#475569'; g.font = '11px sans-serif'; g.textAlign = 'center';
-  g.fillText('Accuracy vs. Trees', W / 2, 12);
-
-  [0.5, 0.6, 0.7, 0.8, 0.9, 1.0].forEach(v => {
-    const y = pad.t + (1 - (v - 0.5) / 0.5) * ih;
-    g.strokeStyle = '#1e2433'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke();
-    g.fillStyle = '#475569'; g.font = '10px sans-serif'; g.textAlign = 'right';
-    g.fillText((v * 100).toFixed(0) + '%', pad.l - 4, y + 3);
-  });
-
-  if (bagAccHistory.length < 2) return;
-  g.strokeStyle = '#22c55e'; g.lineWidth = 2; g.beginPath();
-  bagAccHistory.forEach((a, i) => {
-    const x = pad.l + (i / (bagAccHistory.length - 1)) * iw;
-    const y = pad.t + (1 - (a - 0.5) / 0.5) * ih;
-    i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
-  });
-  g.stroke();
-
-  g.fillStyle = '#94a3b8'; g.font = '10px sans-serif'; g.textAlign = 'center';
-  g.fillText('Number of Trees', W / 2, H - 5);
-}
-
-function drawOOB() {
-  const c = document.getElementById('bag-oob-canvas');
-  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
-  const W = c.width, H = c.height;
-  const T = parseInt(document.getElementById('bag-trees').value);
-  const n = bagData.length;
-  const barH = 16, startY = 20;
-
-  g.fillStyle = '#94a3b8'; g.font = '11px sans-serif'; g.textAlign = 'left';
-  g.fillText('Expected OOB exclusion per point (with ' + T + ' trees):', 8, 14);
-
-  // P(excluded from all T trees) = (1 - 1/n)^(n*T/n) ≈ e^{-T} when n large
-  // simpler: P(excluded from one tree) = (1-1/n)^n ≈ 0.368
-  // P(excluded from all T trees) = 0.368^T
-  const pExcludeOneTree = Math.pow(1 - 1 / n, n);
-  const pOOBAll = Math.pow(pExcludeOneTree, T); // never used as OOB for any tree
-
-  g.fillStyle = '#334155'; g.fillRect(8, startY, W - 16, barH); // total
-  g.fillStyle = '#22c55e'; g.fillRect(8, startY, (1 - pExcludeOneTree) * (W - 16), barH); // in at least 1 tree
-  g.fillStyle = '#64748b'; g.font = '10px sans-serif'; g.textAlign = 'left';
-  g.fillText('In ≥1 bootstrap sample', 10, startY + 11);
-  g.textAlign = 'right';
-  g.fillText(((1 - pExcludeOneTree) * 100).toFixed(1) + '% per tree', W - 10, startY + 11);
-
-  g.fillStyle = '#334155'; g.fillRect(8, startY + barH + 6, W - 16, barH);
-  g.fillStyle = '#f59e0b'; g.fillRect(8, startY + barH + 6, (1 - pOOBAll) * (W - 16), barH);
-  g.fillStyle = '#64748b'; g.textAlign = 'left'; g.font = '10px sans-serif';
-  g.fillText('Has ≥1 OOB validation (across all trees)', 10, startY + barH + 17);
-  g.textAlign = 'right';
-  g.fillText(((1 - pOOBAll) * 100).toFixed(1) + '%', W - 10, startY + barH + 17);
-}
-
-generateBagData();
+function regenerateBagging() { /* images are static — nothing to regenerate */ }
 
 // ─────────────────────────────────────────────────────────────
 // TAB 3 — ADABOOST
