@@ -618,7 +618,7 @@ We'll train a CART decision tree on the **Wisconsin Breast Cancer** dataset — 
 from sklearn.datasets import load_breast_cancer
 from sklearn.tree import DecisionTreeClassifier, export_text
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.metrics import accuracy_score, roc_auc_score, classification_report
 import numpy as np
 
 data = load_breast_cancer()
@@ -633,8 +633,10 @@ X_train, X_test, y_train, y_test = train_test_split(
 clf = DecisionTreeClassifier(max_depth=3, min_samples_leaf=10, random_state=42)
 clf.fit(X_train, y_train)
 
+y_prob = clf.predict_proba(X_test)[:, 1]
 print(f"Training accuracy : {accuracy_score(y_train, clf.predict(X_train)):.3f}")
 print(f"Test accuracy     : {accuracy_score(y_test,  clf.predict(X_test)):.3f}")
+print(f"AUC-ROC           : {roc_auc_score(y_test, y_prob):.4f}")
 print()
 print(export_text(clf, feature_names=list(feature_names)))
 
@@ -653,6 +655,7 @@ print(classification_report(y_test, clf.predict(X_test), target_names=class_name
 ```
 Training accuracy : 0.963
 Test accuracy     : 0.947
+AUC-ROC           : 0.9835
 
 |--- worst radius <= 16.80
 |   |--- worst concave points <= 0.14
@@ -702,6 +705,8 @@ weighted avg       0.95      0.95      0.95       114
 - `min_samples_leaf=10` forbids any leaf from having fewer than 10 examples. This prevents the tree from chasing single outliers deep in the data.
 
 `random_state=42` — CART's tie-breaking (when two features have equal Gini gain) is deterministic only when the random state is fixed. Set this for reproducibility.
+
+**Reading the AUC-ROC (0.9835):** Accuracy tells you how often the model is right at the default threshold of 0.5 — but a classifier also outputs a probability, and AUC measures how well those probabilities *rank* the two classes across every possible threshold. Concretely: pick a random malignant case and a random benign case from the test set. AUC is the probability that the model assigns a higher malignant score to the malignant one. An AUC of 1.0 means the model always ranks malignant above benign regardless of threshold; 0.5 means it's no better than random. Our 0.9835 means that in 98.35% of malignant–benign pairs, the model correctly ranks the malignant case higher. This matters because in deployment you rarely use the 0.5 threshold — you tune it based on the cost of false positives vs false negatives. AUC lets you evaluate the model independently of that threshold choice.
 
 **Reading the training vs test accuracy:** 0.963 training vs 0.947 test — a gap of only 1.6 percentage points. This is a healthy sign. A fully grown tree typically shows 1.000 training / ~0.920 test (larger gap = more overfitting). The `max_depth` and `min_samples_leaf` constraints did their job.
 
