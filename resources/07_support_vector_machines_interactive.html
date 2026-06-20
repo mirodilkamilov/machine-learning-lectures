@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Support Vector Machines — Interactive Explorer</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  canvas { border-radius: 8px; background: #1a1f2e; cursor: default; }
+  canvas.draggable { cursor: grab; }
+  canvas.draggable:active { cursor: grabbing; }
+  .canvas-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .legend-row { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.82em; color: #a0aec0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #90cdf4; margin-right: 4px; vertical-align: middle; }
+  .line-sample { display: inline-block; width: 20px; height: 2px; vertical-align: middle; margin-right: 4px; }
+  .line-dashed { border-top: 2px dashed; margin-right: 4px; }
+  .kernel-tip { font-size: 0.88em; color: #a0aec0; line-height: 1.7; margin-top: 12px; }
+  .warning { font-size: 0.82em; color: #f6ad55; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Support Vector Machines</h1>
+  <p>Maximum-margin classification — margin geometry, soft margin, and kernels</p>
+</header>
+
+<div class="tabs">
+  <div class="tab active"   onclick="switchTab('geometry', this)">Margin Geometry</div>
+  <div class="tab"          onclick="switchTab('soft',     this)">C Parameter</div>
+  <div class="tab"          onclick="switchTab('kernels',  this)">Kernel Boundaries</div>
+</div>
+
+<!-- ══════════════════════════════════════════ TAB 1: Margin Geometry -->
+<div id="tab-geometry" class="panel active">
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3>Maximum-Margin Hyperplane</h3>
+        <p>Drag any point to watch the SVM reposition the boundary. The support vectors — the closest points to the boundary — are ringed.</p>
+        <div class="canvas-wrap">
+          <canvas id="geomCanvas" width="440" height="380" class="draggable"></canvas>
+          <div class="legend-row">
+            <span><span class="dot" style="background:#4299e1"></span>Class +1</span>
+            <span><span class="dot" style="background:#fc8149"></span>Class −1</span>
+            <span><span class="ring"></span>Support vector</span>
+            <span><span class="line-sample" style="background:#fff; height:2px; display:inline-block;"></span>Decision boundary</span>
+            <span><span style="border-top:2px dashed #4299e1; display:inline-block; width:20px; margin-right:4px;"></span>Margin (+1)</span>
+            <span><span style="border-top:2px dashed #fc8149; display:inline-block; width:20px; margin-right:4px;"></span>Margin (−1)</span>
+          </div>
+        </div>
+        <div class="controls" style="margin-top:10px;">
+          <div class="control-group">
+            <label>C</label>
+            <input type="range" id="geomC" min="-1" max="3" step="0.1" value="2">
+            <span id="geomCVal">100</span>
+          </div>
+          <button onclick="resetGeom()">Reset</button>
+          <button class="secondary" onclick="addGeomPoint(1)">+ Class +1</button>
+          <button class="secondary" onclick="addGeomPoint(-1)">+ Class −1</button>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>What you're seeing</h3>
+        <div class="info-box">
+          The <strong>white line</strong> is the decision boundary w·x + b = 0.<br>
+          The <strong>dashed lines</strong> are the margin hyperplanes w·x + b = ±1.<br>
+          The gap between them is the <strong>margin</strong> = 2 / ‖w‖.<br>
+          Only the <strong>ringed points</strong> (α<sub>i</sub> > 0) influence the boundary.
+        </div>
+        <div class="stat-row" style="margin-top:16px;">
+          <div class="stat">
+            <div class="stat-value" id="geomMargin" style="color:#68d391;">—</div>
+            <div class="stat-label">Margin 2/‖w‖</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="geomSV" style="color:#f6ad55;">—</div>
+            <div class="stat-label">Support vectors</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="geomAcc">—</div>
+            <div class="stat-label">Train accuracy</div>
+          </div>
+        </div>
+        <div style="margin-top:14px; font-size:0.88em; color:#a0aec0; line-height:1.8;">
+          <strong>w</strong> = <span id="geomW">—</span><br>
+          <strong>b</strong> = <span id="geomB">—</span>
+        </div>
+        <div class="info-box" style="margin-top:16px;">
+          <strong>Key insight:</strong> Move any non-support-vector (unringed point) a small amount — the boundary does not change. Only the support vectors matter. This sparsity is SVM's defining property.
+        </div>
+        <div class="info-box" style="margin-top:10px;">
+          <strong>C slider:</strong> Large C forces the model to classify every point correctly → tighter margin. Try placing a point in the wrong region and watch C pull the boundary toward it.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════ TAB 2: C Parameter / Soft Margin -->
+<div id="tab-soft" class="panel">
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3>Soft Margin: C Trade-off</h3>
+        <p>Overlapping classes require slack variables ξ<sub>i</sub> to allow violations. C controls how heavily they're penalized.</p>
+        <div class="canvas-wrap">
+          <canvas id="softCanvas" width="440" height="380"></canvas>
+          <div class="legend-row">
+            <span><span class="dot" style="background:#4299e1"></span>Outside margin (ξ=0)</span>
+            <span><span class="ring"></span>Inside margin (0&lt;ξ≤1)</span>
+            <span style="color:#f6ad55;">✕ Misclassified (ξ&gt;1)</span>
+          </div>
+        </div>
+        <div class="controls" style="margin-top:10px;">
+          <div class="control-group">
+            <label>C</label>
+            <input type="range" id="softC" min="-2" max="3" step="0.05" value="0" oninput="fitSoft()">
+            <span id="softCVal">1.00</span>
+          </div>
+          <button onclick="resetSoft()">Reset</button>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Soft margin statistics</h3>
+        <div class="stat-row">
+          <div class="stat">
+            <div class="stat-value" id="softMargin" style="color:#68d391;">—</div>
+            <div class="stat-label">Margin width</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="softSV" style="color:#f6ad55;">—</div>
+            <div class="stat-label">Support vectors</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="softViol" style="color:#fc8149;">—</div>
+            <div class="stat-label">Violations (ξ&gt;0)</div>
+          </div>
+        </div>
+        <div class="info-box" style="margin-top:16px;">
+          <strong>Three zones per point:</strong><br>
+          <strong>α=0</strong> — outside margin, no effect on boundary<br>
+          <strong>0 &lt; α &lt; C</strong> — exactly on margin (ξ=0), margin support vector<br>
+          <strong>α=C</strong> — inside or past margin (ξ>0), non-margin support vector
+        </div>
+        <div class="info-box" style="margin-top:10px;">
+          <strong>Trade-off:</strong><br>
+          <span style="color:#68d391;">Small C</span> → wide margin, many violations → underfit risk<br>
+          <span style="color:#fc8149;">Large C</span> → narrow margin, few violations → overfit risk<br><br>
+          Watch the margin width shrink and support vector count drop as you increase C.
+        </div>
+        <div class="info-box" style="margin-top:10px;">
+          <strong>Hinge loss view:</strong> The objective is equivalent to minimising<br>
+          <code>Σ max(0, 1 − yᵢ(w·xᵢ+b)) + ‖w‖²/(2C)</code>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════ TAB 3: Kernel Boundaries -->
+<div id="tab-kernels" class="panel">
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3>Kernel Decision Boundaries</h3>
+        <p>Replacing x<sub>i</sub>·x<sub>j</sub> with K(x<sub>i</sub>, x<sub>j</sub>) implicitly maps data to a higher-dimensional space where a linear boundary becomes nonlinear in input space.</p>
+        <div class="controls">
+          <div class="form-group">
+            <label>Dataset</label>
+            <select id="datasetSel" onchange="changeDataset()">
+              <option value="moons">Moons</option>
+              <option value="circles">Circles</option>
+              <option value="xor">XOR</option>
+              <option value="linear">Linear</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Kernel</label>
+            <select id="kernelSel" onchange="changeKernel()">
+              <option value="linear">Linear — K(x,z)=xᵀz</option>
+              <option value="rbf" selected>RBF — K(x,z)=exp(−γ‖x−z‖²)</option>
+              <option value="poly">Polynomial — K(x,z)=(xᵀz+1)ᵈ</option>
+            </select>
+          </div>
+        </div>
+        <div class="controls" style="margin-top:6px;">
+          <div class="control-group" id="gammaRow">
+            <label>γ (RBF)</label>
+            <input type="range" id="gammaSlider" min="-1" max="2" step="0.1" value="0.3" oninput="fitKernel()">
+            <span id="gammaVal">2.0</span>
+          </div>
+          <div class="control-group" id="degreeRow" style="display:none">
+            <label>Degree d</label>
+            <input type="range" id="degreeSlider" min="2" max="6" step="1" value="3" oninput="fitKernel()">
+            <span id="degreeVal">3</span>
+          </div>
+          <div class="control-group">
+            <label>C</label>
+            <input type="range" id="kernelC" min="-1" max="2" step="0.1" value="0.7" oninput="fitKernel()">
+            <span id="kernelCVal">5.0</span>
+          </div>
+        </div>
+        <div class="canvas-wrap" style="margin-top:8px;">
+          <canvas id="kernelCanvas" width="440" height="380"></canvas>
+          <div class="legend-row">
+            <span><span class="dot" style="background:#4299e150"></span>Decision region +1 (darker=more confident)</span>
+            <span><span class="ring"></span>Support vector</span>
+          </div>
+        </div>
+        <p id="kernelWarn" class="warning" style="display:none;">⚠ Linear kernel cannot separate this dataset — try RBF or Polynomial.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Kernel statistics</h3>
+        <div class="stat-row">
+          <div class="stat">
+            <div class="stat-value" id="kernelSV" style="color:#f6ad55;">—</div>
+            <div class="stat-label">Support vectors</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="kernelAcc">—</div>
+            <div class="stat-label">Train accuracy</div>
+          </div>
+        </div>
+        <div class="info-box" style="margin-top:16px;">
+          <strong>The key insight:</strong> The dual only ever uses data via inner products x<sub>i</sub>·x<sub>j</sub>. Replacing every inner product with K(x<sub>i</sub>, x<sub>j</sub>) is equivalent to running a linear SVM in a (possibly infinite-dimensional) feature space — without constructing it.
+        </div>
+        <div id="kernelTip" class="kernel-tip"></div>
+        <div class="info-box" style="margin-top:16px;">
+          <strong>γ and overfitting (RBF):</strong><br>
+          Large γ → narrow Gaussian → only very nearby points count → wiggly boundary → overfit<br>
+          Small γ → wide Gaussian → distant points still count → smooth boundary
+        </div>
+        <div class="info-box" style="margin-top:10px;">
+          <strong>Prediction formula:</strong><br>
+          <code>ŷ = sign(Σ αᵢ yᵢ K(xᵢ, x<sub>new</sub>) + b)</code><br>
+          summed only over support vectors (αᵢ &gt; 0).
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ────────────────────────────────────────────────────────────
+// Tab switching
+// ────────────────────────────────────────────────────────────
+function switchTab(id, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+  if (id === 'kernels' && !kData) { kData = genDataset('moons'); fitKernel(); }
+}
+
+// ────────────────────────────────────────────────────────────
+// Linear SVM via Adam on primal (hinge + L2)
+// pts: [{u, v, label}]   where (u,v) ∈ [0,1]²
+// ────────────────────────────────────────────────────────────
+function trainLinear(pts, C, iters = 1200) {
+  let w = [0.01, 0.01], b = 0;
+  let mw = [0, 0], vw = [0, 0], mb = 0, vb = 0;
+  const lr = 0.05, b1 = 0.9, b2 = 0.999, eps = 1e-8;
+
+  for (let t = 1; t <= iters; t++) {
+    let gw = [w[0], w[1]], gb = 0;   // L2 gradient
+    for (const p of pts) {
+      const fg = p.label * (w[0]*p.u + w[1]*p.v + b);
+      if (fg < 1) {
+        gw[0] -= C * p.label * p.u;
+        gw[1] -= C * p.label * p.v;
+        gb    -= C * p.label;
+      }
+    }
+    for (let d = 0; d < 2; d++) {
+      mw[d] = b1*mw[d] + (1-b1)*gw[d];
+      vw[d] = b2*vw[d] + (1-b2)*gw[d]**2;
+      w[d] -= lr * (mw[d]/(1-b1**t)) / (Math.sqrt(vw[d]/(1-b2**t)) + eps);
+    }
+    mb = b1*mb + (1-b1)*gb;
+    vb = b2*vb + (1-b2)*gb**2;
+    b -= lr * (mb/(1-b1**t)) / (Math.sqrt(vb/(1-b2**t)) + eps);
+  }
+  return { w, b };
+}
+
+function scoreLinear(w, b, u, v) { return w[0]*u + w[1]*v + b; }
+
+function drawHyperplane(ctx, w, b, offset, W, H, color, dashes) {
+  // w[0]*u + w[1]*v + b = offset  →  v = (offset - b - w[0]*u) / w[1]
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.setLineDash(dashes || []);
+  ctx.lineWidth = dashes ? 1.5 : 2;
+  if (Math.abs(w[1]) > 1e-7) {
+    ctx.moveTo(0,     ((offset - b - w[0]*0) / w[1]) * H);
+    ctx.lineTo(W,     ((offset - b - w[0]*1) / w[1]) * H);
+  } else if (Math.abs(w[0]) > 1e-7) {
+    const u0 = (offset - b) / w[0];
+    ctx.moveTo(u0*W, 0); ctx.lineTo(u0*W, H);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function bgGradient(ctx, W, H, scoreFn, maxAlpha=65) {
+  const img = ctx.createImageData(W, H);
+  for (let px = 0; px < W; px++) {
+    for (let py = 0; py < H; py++) {
+      const val = scoreFn(px/W, py/H);
+      const idx = (py*W + px)*4;
+      const a = Math.min(maxAlpha, Math.abs(val)*40);
+      if (val > 0) { img.data[idx]=66;  img.data[idx+1]=153; img.data[idx+2]=225; }
+      else         { img.data[idx]=252; img.data[idx+1]=129; img.data[idx+2]=74;  }
+      img.data[idx+3] = a;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function drawPoints(ctx, pts, isSV, W, H, score) {
+  pts.forEach((p, i) => {
+    const px = p.u*W, py = p.v*H;
+    const sv = isSV(i);
+    const col = p.label === 1 ? '#4299e1' : '#fc8149';
+    const light = p.label === 1 ? '#90cdf4' : '#fed7aa';
+
+    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2);
+    ctx.fillStyle = col; ctx.fill();
+
+    if (sv) {
+      ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI*2);
+      ctx.strokeStyle = light; ctx.lineWidth = 2; ctx.stroke();
+    }
+  });
+}
+
+// ────────────────────────────────────────────────────────────
+// TAB 1 — Geometry
+// ────────────────────────────────────────────────────────────
+let geomPts = [], geomDrag = null, geomW = [0,0], geomB = 0;
+
+function makeGeomPts() {
+  return [
+    {u:.22,v:.35,label:1},{u:.28,v:.55,label:1},{u:.32,v:.28,label:1},
+    {u:.18,v:.48,label:1},{u:.25,v:.70,label:1},
+    {u:.68,v:.45,label:-1},{u:.74,v:.62,label:-1},{u:.65,v:.30,label:-1},
+    {u:.80,v:.55,label:-1},{u:.72,v:.28,label:-1},
+  ];
+}
+
+function resetGeom() { geomPts = makeGeomPts(); geomW=[0.01,0.01]; geomB=0; fitGeom(); }
+
+function addGeomPoint(label) {
+  const u = label===1 ? 0.08+Math.random()*0.32 : 0.60+Math.random()*0.32;
+  const v = 0.08+Math.random()*0.84;
+  geomPts.push({u, v, label});
+  fitGeom();
+}
+
+function fitGeom() {
+  const C = Math.pow(10, parseFloat(document.getElementById('geomC').value));
+  document.getElementById('geomCVal').textContent = C >= 100 ? C.toFixed(0) : C.toFixed(2);
+  const m = trainLinear(geomPts, C);
+  geomW = m.w; geomB = m.b;
+  drawGeom();
+}
+
+function drawGeom() {
+  const cv = document.getElementById('geomCanvas');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const {w, b} = {w: geomW, b: geomB};
+
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#1a1f2e'; ctx.fillRect(0,0,W,H);
+
+  bgGradient(ctx, W, H, (u,v) => scoreLinear(w,b,u,v));
+  drawHyperplane(ctx, w, b, 0,  W, H, '#ffffff', null);
+  drawHyperplane(ctx, w, b, 1,  W, H, '#4299e1', [6,4]);
+  drawHyperplane(ctx, w, b, -1, W, H, '#fc8149', [6,4]);
+
+  const nrm = Math.hypot(w[0], w[1]);
+  drawPoints(ctx, geomPts,
+    i => { const fg = geomPts[i].label * scoreLinear(w,b,geomPts[i].u,geomPts[i].v); return fg <= 1.12; },
+    W, H);
+
+  let sv=0, ok=0;
+  geomPts.forEach(p => {
+    if (p.label * scoreLinear(w,b,p.u,p.v) <= 1.12) sv++;
+    if (p.label * scoreLinear(w,b,p.u,p.v) > 0)    ok++;
+  });
+
+  document.getElementById('geomMargin').textContent = nrm > 1e-6 ? (2/nrm).toFixed(3) : '∞';
+  document.getElementById('geomSV').textContent     = `${sv}/${geomPts.length}`;
+  document.getElementById('geomAcc').textContent    = `${(100*ok/geomPts.length).toFixed(0)}%`;
+  document.getElementById('geomW').textContent      = `(${w[0].toFixed(3)}, ${w[1].toFixed(3)})`;
+  document.getElementById('geomB').textContent      = b.toFixed(3);
+}
+
+// Drag interaction
+(function() {
+  const cv = document.getElementById('geomCanvas');
+  const toNorm = (e) => {
+    const r = cv.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    return { u: (cx-r.left)/cv.width, v: (cy-r.top)/cv.height };
+  };
+  cv.addEventListener('mousedown', e => {
+    const pos = toNorm(e);
+    let best=-1, bestD=Infinity;
+    geomPts.forEach((p,i) => {
+      const d = Math.hypot(p.u-pos.u, p.v-pos.v);
+      if (d < bestD) { bestD=d; best=i; }
+    });
+    if (bestD < 0.055) geomDrag = best;
+  });
+  cv.addEventListener('mousemove', e => {
+    if (geomDrag === null) return;
+    const pos = toNorm(e);
+    geomPts[geomDrag].u = Math.max(0.02, Math.min(0.98, pos.u));
+    geomPts[geomDrag].v = Math.max(0.02, Math.min(0.98, pos.v));
+    geomW=[0.01,0.01]; geomB=0;  // cold restart to avoid stale solution
+    fitGeom();
+  });
+  cv.addEventListener('mouseup',    () => { geomDrag=null; });
+  cv.addEventListener('mouseleave', () => { geomDrag=null; });
+  document.getElementById('geomC').addEventListener('input', () => { geomW=[0.01,0.01]; geomB=0; fitGeom(); });
+})();
+
+// ────────────────────────────────────────────────────────────
+// TAB 2 — Soft Margin
+// ────────────────────────────────────────────────────────────
+let softPts = [];
+
+function makeSoftPts() {
+  return [
+    {u:.20,v:.30,label:1},{u:.27,v:.52,label:1},{u:.33,v:.27,label:1},
+    {u:.22,v:.62,label:1},{u:.15,v:.44,label:1},{u:.38,v:.42,label:1},
+    {u:.29,v:.18,label:1},{u:.12,v:.38,label:1},
+    // positive-class outliers pushed into negative territory
+    {u:.58,v:.48,label:1},{u:.52,v:.32,label:1},
+    {u:.62,v:.38,label:-1},{u:.70,v:.58,label:-1},{u:.76,v:.38,label:-1},
+    {u:.66,v:.24,label:-1},{u:.78,v:.52,label:-1},{u:.73,v:.68,label:-1},
+    {u:.60,v:.68,label:-1},{u:.83,v:.32,label:-1},
+    // negative-class outliers pushed into positive territory
+    {u:.30,v:.46,label:-1},{u:.40,v:.58,label:-1},
+  ];
+}
+
+function resetSoft() { softPts = makeSoftPts(); fitSoft(); }
+
+function fitSoft() {
+  const C = Math.pow(10, parseFloat(document.getElementById('softC').value));
+  document.getElementById('softCVal').textContent = C < 0.01 ? C.toExponential(1) : C.toFixed(2);
+  const {w, b} = trainLinear(softPts, C);
+  drawSoft(w, b);
+}
+
+function drawSoft(w, b) {
+  const cv = document.getElementById('softCanvas');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#1a1f2e'; ctx.fillRect(0,0,W,H);
+  bgGradient(ctx, W, H, (u,v) => scoreLinear(w,b,u,v));
+  drawHyperplane(ctx, w, b, 0,  W, H, '#ffffff', null);
+  drawHyperplane(ctx, w, b, 1,  W, H, '#4299e1', [6,4]);
+  drawHyperplane(ctx, w, b, -1, W, H, '#fc8149', [6,4]);
+
+  let sv=0, viol=0;
+  softPts.forEach(p => {
+    const px = p.u*W, py = p.v*H;
+    const fg = p.label * scoreLinear(w,b,p.u,p.v);
+    const xi = Math.max(0, 1 - fg);
+
+    const isSV   = fg <= 1.05;
+    const isViol = xi > 0.05;
+    const isMiss = fg < 0;
+    if (isSV)   sv++;
+    if (isViol) viol++;
+
+    const col   = p.label===1 ? '#4299e1' : '#fc8149';
+    const light = p.label===1 ? '#90cdf4' : '#fed7aa';
+
+    if (isMiss) {
+      // X mark
+      ctx.strokeStyle = light; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(px-7,py-7); ctx.lineTo(px+7,py+7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px+7,py-7); ctx.lineTo(px-7,py+7); ctx.stroke();
+    } else if (isViol) {
+      // open circle (inside margin)
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2);
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    } else {
+      // solid (outside margin)
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2);
+      ctx.fillStyle = col; ctx.fill();
+    }
+
+    if (isSV && !isMiss) {
+      ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI*2);
+      ctx.strokeStyle = light; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  });
+
+  const nrm = Math.hypot(w[0], w[1]);
+  document.getElementById('softMargin').textContent = nrm > 1e-6 ? (2/nrm).toFixed(3) : '∞';
+  document.getElementById('softSV').textContent     = `${sv}/${softPts.length}`;
+  document.getElementById('softViol').textContent   = viol;
+}
+
+// ────────────────────────────────────────────────────────────
+// TAB 3 — Kernel SVM (SMO)
+// ────────────────────────────────────────────────────────────
+
+// Kernel functions — each takes two [u,v] arrays
+const KFN = {
+  linear: (a, b) => a[0]*b[0] + a[1]*b[1],
+  rbf:    gamma  => (a, b) => Math.exp(-gamma * ((a[0]-b[0])**2 + (a[1]-b[1])**2)),
+  poly:   d      => (a, b) => Math.pow(a[0]*b[0] + a[1]*b[1] + 1, d),
+};
+
+// Simplified SMO
+function trainSMO(X, y, kfn, C, maxPasses = 12) {
+  const n = X.length;
+  const alpha = new Float64Array(n);
+  let b = 0, passes = 0;
+
+  // Precompute n×n kernel matrix
+  const K = Array.from({length: n}, (_, i) =>
+    Float64Array.from({length: n}, (_, j) => kfn(X[i], X[j]))
+  );
+
+  const decFn = (i) => {
+    let s = b;
+    for (let k = 0; k < n; k++) if (alpha[k] > 1e-8) s += alpha[k]*y[k]*K[k][i];
+    return s;
+  };
+
+  while (passes < maxPasses) {
+    let changed = 0;
+    for (let i = 0; i < n; i++) {
+      const Ei = decFn(i) - y[i];
+      if (!((y[i]*Ei < -1e-3 && alpha[i] < C) || (y[i]*Ei > 1e-3 && alpha[i] > 0))) continue;
+
+      let j = Math.floor(Math.random() * (n-1));
+      if (j >= i) j++;
+      const Ej = decFn(j) - y[j];
+
+      const ai0 = alpha[i], aj0 = alpha[j];
+      const L = y[i]!==y[j] ? Math.max(0,aj0-ai0) : Math.max(0,ai0+aj0-C);
+      const H = y[i]!==y[j] ? Math.min(C,C+aj0-ai0) : Math.min(C,ai0+aj0);
+      if (L >= H) continue;
+
+      const eta = 2*K[i][j] - K[i][i] - K[j][j];
+      if (eta >= 0) continue;
+
+      alpha[j] = Math.max(L, Math.min(H, alpha[j] - y[j]*(Ei-Ej)/eta));
+      if (Math.abs(alpha[j]-aj0) < 1e-5) continue;
+
+      alpha[i] += y[i]*y[j]*(aj0 - alpha[j]);
+
+      const b1 = b - Ei - y[i]*(alpha[i]-ai0)*K[i][i] - y[j]*(alpha[j]-aj0)*K[i][j];
+      const b2 = b - Ej - y[i]*(alpha[i]-ai0)*K[i][j] - y[j]*(alpha[j]-aj0)*K[j][j];
+      b = (alpha[i]>0&&alpha[i]<C) ? b1 : (alpha[j]>0&&alpha[j]<C) ? b2 : (b1+b2)/2;
+      changed++;
+    }
+    passes = changed > 0 ? 0 : passes+1;
+  }
+  return { alpha, b };
+}
+
+function predictKernel(pt, X, y, alpha, b, kfn) {
+  let s = b;
+  for (let i = 0; i < X.length; i++)
+    if (alpha[i] > 1e-6) s += alpha[i]*y[i]*kfn(X[i], pt);
+  return s;
+}
+
+// Dataset generators (deterministic seed via simple LCG)
+function lcg(seed) {
+  let s = seed;
+  return () => { s = (1664525*s + 1013904223) & 0xffffffff; return (s>>>0)/0xffffffff; };
+}
+
+function genDataset(name) {
+  const rng = lcg(42);
+  const X = [], y = [];
+  const n = 56;
+
+  if (name === 'moons') {
+    for (let i = 0; i < n/2; i++) {
+      const t = Math.PI * i/(n/2) + (rng()-0.5)*0.4;
+      X.push([0.5+0.34*Math.cos(t)+(rng()-0.5)*0.05, 0.35+0.24*Math.sin(t)+(rng()-0.5)*0.05]); y.push(1);
+    }
+    for (let i = 0; i < n/2; i++) {
+      const t = Math.PI*(1 + i/(n/2)) + (rng()-0.5)*0.4;
+      X.push([0.5+0.34*Math.cos(t)+(rng()-0.5)*0.05, 0.65+0.24*Math.sin(t)+(rng()-0.5)*0.05]); y.push(-1);
+    }
+  } else if (name === 'circles') {
+    for (let i = 0; i < n/2; i++) {
+      const t=2*Math.PI*rng(), r=0.13+rng()*0.03;
+      X.push([0.5+r*Math.cos(t), 0.5+r*Math.sin(t)]); y.push(1);
+    }
+    for (let i = 0; i < n/2; i++) {
+      const t=2*Math.PI*rng(), r=0.30+rng()*0.04;
+      X.push([0.5+r*Math.cos(t), 0.5+r*Math.sin(t)]); y.push(-1);
+    }
+  } else if (name === 'xor') {
+    for (let i = 0; i < n/4; i++) {
+      X.push([0.12+rng()*0.28, 0.12+rng()*0.28]); y.push(1);
+      X.push([0.60+rng()*0.28, 0.60+rng()*0.28]); y.push(1);
+      X.push([0.60+rng()*0.28, 0.12+rng()*0.28]); y.push(-1);
+      X.push([0.12+rng()*0.28, 0.60+rng()*0.28]); y.push(-1);
+    }
+  } else { // linear
+    for (let i = 0; i < n/2; i++) {
+      X.push([0.08+rng()*0.34, 0.08+rng()*0.84]); y.push(1);
+      X.push([0.58+rng()*0.34, 0.08+rng()*0.84]); y.push(-1);
+    }
+  }
+  return { X, y, name };
+}
+
+let kData = null;
+let kfnCurrent = null;
+
+function changeDataset() {
+  kData = genDataset(document.getElementById('datasetSel').value);
+  fitKernel();
+}
+
+function changeKernel() {
+  const k = document.getElementById('kernelSel').value;
+  document.getElementById('gammaRow').style.display  = k==='rbf'  ? '' : 'none';
+  document.getElementById('degreeRow').style.display = k==='poly' ? '' : 'none';
+  fitKernel();
+}
+
+function currentKfn() {
+  const k = document.getElementById('kernelSel').value;
+  if (k === 'linear') return KFN.linear;
+  if (k === 'rbf') {
+    const g = Math.pow(10, parseFloat(document.getElementById('gammaSlider').value));
+    document.getElementById('gammaVal').textContent = g.toFixed(2);
+    return KFN.rbf(g);
+  }
+  const d = parseInt(document.getElementById('degreeSlider').value);
+  document.getElementById('degreeVal').textContent = d;
+  return KFN.poly(d);
+}
+
+const KERNEL_TIPS = {
+  linear: 'Linear kernel K(x,z)=xᵀz finds a straight decision boundary. Works well when data is linearly separable. For circles/XOR/moons the boundary is poor — those datasets need a nonlinear kernel.',
+  rbf:    'RBF kernel K(x,z)=exp(−γ‖x−z‖²) measures similarity by distance. γ controls "reach": large γ → only nearby points influence each other → wiggly boundary. The feature space is infinite-dimensional (all polynomial orders).',
+  poly:   'Polynomial kernel K(x,z)=(xᵀz+1)ᵈ implicitly computes all monomials up to degree d. Degree 2 adds quadratic features; degree 3 adds cubics. More powerful but also more prone to overfit than RBF.',
+};
+
+function fitKernel() {
+  if (!kData) return;
+  const kfn = currentKfn();
+  kfnCurrent = kfn;
+  const C = Math.pow(10, parseFloat(document.getElementById('kernelC').value));
+  document.getElementById('kernelCVal').textContent = C.toFixed(2);
+
+  const { X, y } = kData;
+  const { alpha, b } = trainSMO(X, y, kfn, C, 15);
+
+  drawKernel(X, y, alpha, b, kfn);
+
+  // Tips
+  const k = document.getElementById('kernelSel').value;
+  document.getElementById('kernelTip').textContent = KERNEL_TIPS[k];
+
+  // Warn when linear can't separate
+  const acc = X.filter((xi,i) => Math.sign(predictKernel(xi,X,y,alpha,b,kfn))===y[i]).length/X.length;
+  document.getElementById('kernelWarn').style.display =
+    (k==='linear' && acc < 0.85 && kData.name !== 'linear') ? '' : 'none';
+}
+
+function drawKernel(X, y, alpha, b, kfn) {
+  const cv = document.getElementById('kernelCanvas');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#1a1f2e'; ctx.fillRect(0,0,W,H);
+
+  // Decision region heatmap (step=5 for performance)
+  const step = 5;
+  const img = ctx.createImageData(W, H);
+  for (let px = 0; px < W; px += step) {
+    for (let py = 0; py < H; py += step) {
+      const val = predictKernel([px/W, py/H], X, y, alpha, b, kfn);
+      const nearBoundary = Math.abs(val) < 0.12;
+      const conf = Math.min(1, Math.abs(val)*1.2);
+      for (let dx=0; dx<step&&px+dx<W; dx++) {
+        for (let dy=0; dy<step&&py+dy<H; dy++) {
+          const idx=((py+dy)*W+(px+dx))*4;
+          if (nearBoundary) {
+            img.data[idx]=220; img.data[idx+1]=220; img.data[idx+2]=220; img.data[idx+3]=60;
+          } else if (val > 0) {
+            img.data[idx]=66;  img.data[idx+1]=153; img.data[idx+2]=225; img.data[idx+3]=Math.round(18+conf*68);
+          } else {
+            img.data[idx]=252; img.data[idx+1]=129; img.data[idx+2]=74;  img.data[idx+3]=Math.round(18+conf*68);
+          }
+        }
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Points
+  let sv=0, ok=0;
+  X.forEach((xi, i) => {
+    const score = predictKernel(xi, X, y, alpha, b, kfn);
+    const isSV  = alpha[i] > 1e-4;
+    if (isSV)           sv++;
+    if (Math.sign(score)===y[i]) ok++;
+
+    const px=xi[0]*W, py=xi[1]*H;
+    const col   = y[i]===1 ? '#4299e1' : '#fc8149';
+    const light = y[i]===1 ? '#90cdf4' : '#fed7aa';
+
+    ctx.beginPath(); ctx.arc(px,py,6,0,Math.PI*2); ctx.fillStyle=col; ctx.fill();
+    if (isSV) {
+      ctx.beginPath(); ctx.arc(px,py,11,0,Math.PI*2);
+      ctx.strokeStyle=light; ctx.lineWidth=2; ctx.stroke();
+    }
+  });
+
+  document.getElementById('kernelSV').textContent  = `${sv}/${X.length}`;
+  document.getElementById('kernelAcc').textContent = `${(100*ok/X.length).toFixed(0)}%`;
+}
+
+// ────────────────────────────────────────────────────────────
+// Init
+// ────────────────────────────────────────────────────────────
+resetGeom();
+resetSoft();
+</script>
+</body>
+</html>
