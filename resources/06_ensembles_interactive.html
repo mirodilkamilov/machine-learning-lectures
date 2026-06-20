@@ -68,7 +68,7 @@
     <div class="col">
       <div class="card">
         <h3>Bootstrap Sampling</h3>
-        <img src="images/bag_bootstrap.png" alt="Bootstrap sampling illustration"
+        <img src="images/06_bag_bootstrap.png" alt="Bootstrap sampling illustration"
              style="width:100%; border-radius:6px; display:block; margin-top:4px;">
         <div class="info-box" style="margin-top:12px">
           Each sample draws 10 points <strong>with replacement</strong> from the original 10 — so some appear twice or more (gold border, ×count) and some are never drawn (<em>OOB</em>). Each tree trains on one sample, so it sees a slightly different view of the data. That diversity is what makes averaging useful: if all trees were identical there would be nothing to gain.
@@ -78,7 +78,7 @@
     <div class="col">
       <div class="card">
         <h3>Decision boundary at different ensemble sizes</h3>
-        <img src="images/bag_boundary.png" alt="Decision boundary panels"
+        <img src="images/06_bag_boundary.png" alt="Decision boundary panels"
              style="width:100%; border-radius:6px; display:block; margin-top:4px;">
         <div class="info-box" style="margin-top:10px">
           A single deep tree (T=1) memorises the training data — its boundary is jagged and overfitted to noise. As more bootstrap trees are averaged, errors from individual trees cancel and the boundary smooths out, learning the true underlying shape rather than noise.
@@ -86,7 +86,7 @@
       </div>
       <div class="card" style="margin-top:14px">
         <h3>Test accuracy vs. number of trees</h3>
-        <img src="images/bag_accuracy.png" alt="Accuracy vs trees curve"
+        <img src="images/06_bag_accuracy.png" alt="Accuracy vs trees curve"
              style="width:100%; border-radius:6px; display:block; margin-top:4px;">
         <div class="info-box" style="margin-top:10px">
           Individual deep trees (dashed red + shaded band) vary widely across random seeds — that variability is the variance bagging targets. The ensemble (green) rises quickly above this noise and plateaus; adding more trees never hurts but gains diminish. The OOB estimate (gold dots) tracks test accuracy closely without needing a separate validation set.
