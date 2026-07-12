@@ -9,10 +9,10 @@ Me (Master's student in AI/CS) learning ML fundamental algorithms in detail.
 - Linear Regression
 - Logistic Regression
 - K-means
-- Naive Bayes
+- Naive Bayes ✓
 - Decision Trees ✓
 - Ensembles ✓
-- Support Vector Machines
+- Support Vector Machines ✓
 - Artificial Neural Networks
 - Advanced Deep Learning
 - Convolutional Neural Networks
@@ -69,31 +69,42 @@ I learn best by understanding mechanics before abstractions. When I ask you to e
 
 Use the **concrete-before-abstract** (spiral) approach:
 
-1. **Intuition and motivation** — what problem does this solve? Why does it exist alongside other approaches that already solve the same broad problem?
-2. **Brief algorithm overview** — pseudocode or high-level steps, with every non-obvious line explained in plain English
-3. **Worked example** — watch it run on real data, showing every intermediate value; don't summarize arithmetic
-4. **Detailed explanation** of each mechanism, now grounded in the example
+1. **Intuition and motivation** — open with a concrete everyday analogy, then say why this algorithm exists alongside other approaches that already solve the same broad problem. Name the specific weakness of each alternative ("logistic regression can't capture X because...", "k-NN fails here because...").
+2. **Brief algorithm overview** — pseudocode or high-level steps. After the pseudocode write: *"Read through this once to get the shape of it. The worked example below runs it step by step — then we return and explain every line in detail."* This tells the reader not to get stuck here.
+3. **Worked example** — run the algorithm on a named, real or classic dataset, showing every intermediate value and every arithmetic step. Never write "which gives 0.246" without showing the arithmetic.
+4. **Detailed explanation** of each mechanism, now grounded in the worked example. Each sub-mechanism gets its own sub-section.
 5. **Edge cases, failure modes, comparisons** — when does this break, and how?
+
+### Required writing patterns — use these consistently
+
+**Analogy before definition.** Every new concept starts with a concrete, everyday analogy; the formal definition follows. Never define before you illustrate.
+> *Good:* "Think of the decision boundary as a road between two neighbourhoods. The margin is the clearance on each side. SVMs find the road with the most clearance. Formally, the margin is..."
+> *Bad:* "The margin is defined as the minimum geometric distance from any training point to the hyperplane. Intuitively, this is like..."
+
+**"*In words:*" after every formula.** Immediately after each non-obvious equation, write a plain-English restatement
+
+**Section transitions.** Each section opens with a sentence that tells the reader why they need what follows: *"Before you can understand how a decision tree chooses a split, you need one idea from information theory: entropy."*
 
 ### Always include, without me asking
 
-- **Precise definitions with notation** — always explain the math in plain words right after. **Define every symbol the first time it appears** — never introduce $F(x_i)$, $\alpha$, or any notation without first saying in plain English what it represents.
+- **Precise definitions with notation** — **define every symbol the first time it appears** in plain English before or the moment it is first used. Never introduce $\alpha_i$, $\gamma$, $\xi$, or any notation without first saying in plain English what it represents.
 - **Show derivations, don't assert** — when a formula follows from math, show the steps. Don't write "X happens to equal Y"; write out why.
-- **All the "why" questions** a curious reader would ask, answered inline — e.g. why log base 2? why not just count errors? what happens when X is zero?
+- **All the "why" questions** a curious reader would ask — answered as titled sub-sections (### Sub section), not buried in prose.
 - **Connections to related concepts** — what this leads to, what it compares to
-- **When to use this vs alternatives** — concrete trade-offs, not vague "it depends"
+- **When to use this vs alternatives** — concrete trade-offs with specific numbers or conditions, not vague "it depends"
 - **Brief industry applications** — how these concepts are used in real systems
-- **Practical implementation** — a self-contained code example using a small open-source dataset (e.g. from `sklearn.datasets`) and a modern library (scikit-learn, PyTorch). Include: the full runnable code, the actual printed output, and a line-by-line explanation of every non-obvious decision in the code and what the output tells us.
+- **Practical implementation** — a self-contained code example using a small open-source dataset (e.g. from `sklearn.datasets`) and a modern library (scikit-learn, PyTorch). Include: the full runnable code, the actual printed output, and a line-by-line explanation of every non-obvious decision and what the output tells us.
 - If there is a whole new related topic that would overwhelm even an ambitious student, suggest it as an optional rabbit hole at the end.
 
 ### Format
 
-- Prose explanations in simple terms, not bullet dumps — each section should build on the previous
-- Use math notation when it adds precision, but always explain it in words right after
+- **Prose, not bullets** — write connected paragraphs where each opens by recalling where the previous left off and ends by setting up the next. Never bullet-dump a concept that deserves a sentence of connecting prose.
+- Use math notation when it adds precision, but always follow with "*In words:*" (see above)
 - If a topic naturally splits into sub-topics (e.g. ID3 → C4.5 → CART), cover all of them in the same response
 - No comments in code unless the why is genuinely non-obvious
 - At the very end, add a brief summary section
-- Create a visual/interactive widget for any concept that benefits from seeing it — write an `.html` file and link it from the `.md`. Do this in a **separate follow-up request** after the user confirms the written explanation looks good.
+- Create a visual/interactive widget for any concept that benefits from seeing it — write an `.html` file and link it from the `.md`. Do this in a **separate follow-up request** after the user confirms the written explanation looks good. 
+- **Optional additional inline image within main explanation** — if inline static image helps the reader to understand the topic better (esp., at the beginning), then include it within the textbook chapter as well. Light background color is preferred for such inline images accompanied with its legend (explaining what the image is).
 
 ### Do not
 
@@ -102,6 +113,7 @@ Use the **concrete-before-abstract** (spiral) approach:
 - Leave pseudocode or formulas unexplained — always walk through what each line does
 - State a conclusion ("X wins", "Y is better") that contradicts the actual numbers shown — verify every claim against the computed values before writing it
 - Introduce a symbol or variable mid-sentence without defining it first
+- Answer a "why?" question with a forward reference ("this will become clear in Section 6") — answer it where it arises, even briefly
 
 ---
 
@@ -111,8 +123,10 @@ Run this before finalizing any explanation:
 
 1. **Overall coherence** — does each section flow from the previous? Would a reader new to the topic follow the thread?
 2. **Math–prose consistency** — does every stated conclusion match the numbers on the page? Check all "X wins", "Y is better", "this gives Z" claims.
-3. **Symbol definitions** — is every piece of notation defined in plain English before or the moment it first appears?
+3. **Definitions before formulas** — is every technical term and symbol introduced in plain English before or the moment it first appears? A reader should never encounter a formula or term and have to ask "what is this?"
 4. **Derivations shown** — are results derived (steps shown) rather than asserted?
 5. **Example completeness** — does each example reach a conclusion? An example that sets up a scenario but doesn't finish it is incomplete.
 6. **What-before-how** — does each subsection open with what it is doing before explaining how? A reader landing cold on any paragraph should understand the goal within the first two sentences.
 7. **Abstract claims have concrete backing** — every claim like "this penalizes small samples" should be demonstrated with a number, not just asserted.
+8. **Patterns applied** — does every formula have an "*In words:*" restatement? Does every new concept have an analogy before its definition? Does every anticipated "why?" get a titled sub-section?
+9. **No unanswered "why?" left in the text** — read the explanation as a beginner and list every question it raises. Each one should be answered before the reader reaches the next concept.
