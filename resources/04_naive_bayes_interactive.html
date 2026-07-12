@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Naive Bayes — Interactive Explorer</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  input[type=range] { width: 160px; }
+  canvas { background: #0c1018; border: 1px solid #252d3d; border-radius: 10px; }
+  #g-canvas { cursor: crosshair; }
+  .hint { font-size: 0.76rem; color: #64748b; margin-top: 8px; line-height: 1.5; }
+  .val { font-variant-numeric: tabular-nums; color:#f1f5f9; font-weight:700; }
+  /* word chips */
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px; }
+  .chip { padding:6px 12px; border-radius:999px; border:1px solid #334155; background:#161c2b;
+          color:#94a3b8; font-size:0.82rem; cursor:pointer; user-select:none; transition:all .12s; }
+  .chip:hover { border-color:#475569; }
+  .chip.on { background:#13294a; border-color:#2563eb; color:#bfdbfe; font-weight:600; }
+  .chip small { display:block; font-size:0.64rem; color:#64748b; margin-top:1px; }
+  .chip.on small { color:#60a5fa; }
+  /* posterior gauge */
+  .gauge { margin:8px 0 4px; }
+  .gauge-bar { height:34px; border-radius:8px; overflow:hidden; background:#3b1f1f; position:relative; border:1px solid #334155; }
+  .gauge-fill { height:100%; background:linear-gradient(90deg,#2563eb,#60a5fa); transition:width .25s; }
+  .gauge-num { font-size:2.0rem; font-weight:800; font-variant-numeric:tabular-nums; }
+  .verdict { font-size:0.95rem; font-weight:700; padding:3px 10px; border-radius:6px; display:inline-block; }
+  .verdict.spam { background:#3b1f1f; color:#f87171; }
+  .verdict.ham  { background:#13294a; color:#60a5fa; }
+  .lbl-row { display:flex; justify-content:space-between; font-size:0.72rem; color:#64748b; margin-top:3px; }
+  /* smoothing bars */
+  .sbar-wrap { margin:10px 0; }
+  .sbar-row { display:flex; align-items:center; gap:10px; margin:8px 0; }
+  .sbar-name { width:78px; font-size:0.82rem; color:#cbd5e1; }
+  .sbar-track { flex:1; height:26px; background:#0c1018; border:1px solid #252d3d; border-radius:6px; overflow:hidden; }
+  .sbar-fill { height:100%; transition:width .2s; }
+  .sbar-val { width:118px; text-align:right; font-size:0.78rem; color:#e2e8f0; font-variant-numeric:tabular-nums; }
+  .formula { font-family:ui-monospace,monospace; font-size:0.82rem; color:#cbd5e1; background:#0c1018;
+             border:1px solid #252d3d; border-radius:8px; padding:10px 12px; margin:8px 0; line-height:1.7; }
+  .formula b { color:#f59e0b; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Naive Bayes — Interactive Explorer</h1>
+  <p>Watch evidence update a belief word by word, see the "naive" independence assumption draw axis-aligned boundaries, and rescue a class from a single zero count with smoothing.</p>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('spam')">Bayesian Spam Filter</div>
+  <div class="tab" onclick="switchTab('gauss')">The Naive Gaussian</div>
+  <div class="tab" onclick="switchTab('smooth')">Laplace Smoothing</div>
+</div>
+
+<!-- ══════════════════════════════════════ TAB 1: Spam Filter -->
+<div id="tab-spam" class="panel active">
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3>Build a message — toggle which words appear</h3>
+        <div class="chips" id="word-chips"></div>
+        <div class="controls" style="margin-top:14px">
+          <div class="control-group">
+            <label>Base rate of spam &nbsp;P(spam) =</label>
+            <span class="val" id="prior-val">0.40</span>
+            <input type="range" id="prior-slider" min="0.05" max="0.95" step="0.01" value="0.40" oninput="renderSpam()">
+          </div>
+        </div>
+        <p class="hint">Each word is either <strong>present</strong> (highlighted) or absent. Naive Bayes multiplies the prior by every word's likelihood ratio — including the words that are <strong>missing</strong>, which is why absence is informative too. Each chip shows P(word | spam) on top and P(word | ham) below.</p>
+        <button class="secondary" onclick="clearWords()" style="margin-top:6px">Clear all words</button>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Naive Bayes verdict</h3>
+        <div class="gauge">
+          <div style="display:flex; align-items:baseline; gap:14px; margin-bottom:6px">
+            <span class="gauge-num" id="post-num">—</span>
+            <span class="verdict" id="post-verdict">—</span>
+          </div>
+          <div class="gauge-bar"><div class="gauge-fill" id="post-fill" style="width:40%"></div></div>
+          <div class="lbl-row"><span>P(spam | words)</span><span id="post-logodds">log-odds = —</span></div>
+        </div>
+        <h3 style="margin-top:16px">Who voted, and how hard</h3>
+        <canvas id="spam-canvas" width="500" height="330"></canvas>
+        <p class="hint">Each bar is one term's contribution to the spam log-odds: <span style="color:#60a5fa">blue pushes toward spam</span>, <span style="color:#f87171">red toward ham</span>. The total of all bars (plus the prior) is the log-odds above; a positive total means spam.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════ TAB 2: Naive Gaussian -->
+<div id="tab-gauss" class="panel">
+  <div class="row">
+    <div class="col" style="flex:1.3">
+      <div class="card">
+        <h3>Two Gaussian classes — the boundary a naive model draws</h3>
+        <div class="controls">
+          <div class="control-group">
+            <label>Class separation</label>
+            <span class="val" id="sep-val">1.6</span>
+            <input type="range" id="sep-slider" min="0.4" max="2.6" step="0.05" value="1.6" oninput="renderGauss()">
+          </div>
+          <div class="control-group">
+            <label>True correlation ρ</label>
+            <span class="val" id="rho-val">0.70</span>
+            <input type="range" id="rho-slider" min="-0.9" max="0.9" step="0.05" value="0.70" oninput="renderGauss()">
+          </div>
+          <button class="secondary" onclick="resampleGauss()">New sample</button>
+        </div>
+        <canvas id="g-canvas" width="520" height="460"></canvas>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div> Class A</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div> Class B</div>
+          <div class="legend-item"><div class="legend-line" style="background:#22c55e"></div> Decision boundary</div>
+          <div class="legend-item"><div class="legend-line" style="height:0;border-top:2px dashed #94a3b8"></div> Modelled density (1σ, 2σ)</div>
+        </div>
+        <p class="hint">Crank up <strong>ρ</strong> and the real point clouds tilt — but the dashed ellipses Gaussian Naive Bayes fits stay locked to the axes, because it assumes the two features are independent within each class. It models the wrong shape, yet the boundary often still separates the bulk correctly.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>What the model assumes</h3>
+        <div class="stat-row">
+          <div class="stat"><div class="stat-label">Train accuracy</div><div class="stat-value" id="g-acc">—</div></div>
+          <div class="stat"><div class="stat-label">Modelled corr.</div><div class="stat-value" id="g-modelrho">0.00</div></div>
+        </div>
+        <div class="info-box" style="margin-top:14px">
+          Gaussian NB estimates only a <strong>mean and a variance per feature, per class</strong> — never a covariance <em>between</em> features. That is the independence assumption made concrete: the modelled correlation is pinned at <strong>0.00</strong> no matter what the data does.
+        </div>
+        <div class="info-box" id="g-tip" style="margin-top:10px; border-left-color:#f59e0b">
+          Notice the boundary barely moves as ρ grows: classification needs only the <strong>argmax</strong> of the two class scores to be right, not the densities themselves.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════ TAB 3: Laplace Smoothing -->
+<div id="tab-smooth" class="panel">
+  <div class="row">
+    <div class="col" style="flex:1.2">
+      <div class="card">
+        <h3>The zero-frequency problem — and its cure</h3>
+        <p style="font-size:0.88rem; color:#cbd5e1; line-height:1.6">
+          In the Play Tennis data, all four <strong>Overcast</strong> days are "Yes" — so among the 5 "No" days, Overcast was seen <strong>0</strong> times. With no smoothing, P(Overcast&nbsp;|&nbsp;No)&nbsp;=&nbsp;0/5&nbsp;=&nbsp;0, which zeroes the entire score for "No". Slide α to rescue it.
+        </p>
+        <div class="controls" style="margin-top:6px">
+          <div class="control-group">
+            <label>Smoothing α =</label>
+            <span class="val" id="alpha-val">1.00</span>
+            <input type="range" id="alpha-slider" min="0" max="2" step="0.05" value="1.00" oninput="renderSmooth()">
+          </div>
+        </div>
+        <div class="formula" id="smooth-formula"></div>
+        <div class="sbar-wrap" id="smooth-bars"></div>
+        <p class="hint">Outlook has V = 3 values and class "No" has N = 5 days. The formula adds α to every count and α·V to the denominator, so the three probabilities always sum to 1. Well-supported values (Sunny, Rain) barely move; the unseen value (Overcast) is lifted off zero.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Effect on the class score</h3>
+        <div class="stat-row">
+          <div class="stat"><div class="stat-label">P(Overcast | No)</div><div class="stat-value" id="sm-pover">—</div></div>
+          <div class="stat"><div class="stat-label">score(No) multiplier</div><div class="stat-value" id="sm-score">—</div></div>
+        </div>
+        <div class="info-box" id="sm-warn" style="margin-top:14px; border-left-color:#f87171">
+          <strong>α = 0:</strong> P(Overcast | No) = 0, so the product collapses to <strong>0</strong>. The class "No" is vetoed by a single unseen value — no matter how strongly the other features point to it. This is the bug in naive counting.
+        </div>
+        <div class="info-box" id="sm-ok" style="margin-top:14px; display:none">
+          The unseen value now contributes a small but <strong>nonzero</strong> factor, so "No" survives — downweighted for being unfamiliar, but never silenced. Smoothing is a gentle prior that says <em>"everything is at least a little possible."</em>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+//  SHARED helpers
+// ════════════════════════════════════════════════════════════════
+function rng(seed){ let s=(seed>>>0)||1; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+function gauss(r){ return Math.sqrt(-2*Math.log(r()+1e-12))*Math.cos(2*Math.PI*r()); }
+function sigmoid(z){ return 1/(1+Math.exp(-z)); }
+function clearCtx(c){ const g=c.getContext('2d'); g.clearRect(0,0,c.width,c.height); return g; }
+
+function switchTab(name){
+  const order=['spam','gauss','smooth'];
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',order[i]===name));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  if(name==='spam') renderSpam();
+  if(name==='gauss') renderGauss();
+  if(name==='smooth') renderSmooth();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  TAB 1 — BAYESIAN SPAM FILTER  (Bernoulli Naive Bayes)
+// ════════════════════════════════════════════════════════════════
+// Each word: presence probability given spam / given ham.
+const WORDS = [
+  { w:'free',     ps:0.55, ph:0.04 },
+  { w:'money',    ps:0.45, ph:0.05 },
+  { w:'prize',    ps:0.40, ph:0.01 },
+  { w:'click',    ps:0.50, ph:0.07 },
+  { w:'winner',   ps:0.38, ph:0.02 },
+  { w:'meeting',  ps:0.03, ph:0.32 },
+  { w:'project',  ps:0.03, ph:0.28 },
+  { w:'tomorrow', ps:0.06, ph:0.26 },
+];
+let wordOn = WORDS.map(()=>false);
+
+function buildChips(){
+  const box=document.getElementById('word-chips'); box.innerHTML='';
+  WORDS.forEach((d,i)=>{
+    const el=document.createElement('div');
+    el.className='chip'+(wordOn[i]?' on':'');
+    el.innerHTML = d.w + '<small>spam '+d.ps.toFixed(2)+' · ham '+d.ph.toFixed(2)+'</small>';
+    el.onclick=()=>{ wordOn[i]=!wordOn[i]; el.classList.toggle('on',wordOn[i]); renderSpam(); };
+    box.appendChild(el);
+  });
+}
+function clearWords(){ wordOn=WORDS.map(()=>false); buildChips(); renderSpam(); }
+
+function renderSpam(){
+  const prior=parseFloat(document.getElementById('prior-slider').value);
+  document.getElementById('prior-val').textContent=prior.toFixed(2);
+
+  // log-odds contributions: prior + each word (present or absent)
+  const contrib=[]; // {label, value}
+  const priorLO=Math.log(prior/(1-prior));
+  contrib.push({label:'prior', value:priorLO, prior:true});
+  let total=priorLO;
+  WORDS.forEach((d,i)=>{
+    let c;
+    if(wordOn[i]) c=Math.log(d.ps/d.ph);
+    else          c=Math.log((1-d.ps)/(1-d.ph));
+    total+=c;
+    contrib.push({label:(wordOn[i]?'+':'–')+d.w, value:c, present:wordOn[i]});
+  });
+  const post=sigmoid(total);
+
+  // gauge
+  document.getElementById('post-num').textContent=(post*100).toFixed(1)+'%';
+  document.getElementById('post-fill').style.width=(post*100)+'%';
+  document.getElementById('post-logodds').textContent='log-odds = '+(total>=0?'+':'')+total.toFixed(2);
+  const v=document.getElementById('post-verdict');
+  if(post>=0.5){ v.textContent='SPAM'; v.className='verdict spam'; }
+  else         { v.textContent='HAM';  v.className='verdict ham'; }
+
+  // contribution chart
+  const canvas=document.getElementById('spam-canvas'); const g=clearCtx(canvas);
+  const W=canvas.width, H=canvas.height;
+  const padL=78, padR=14, midGap=0;
+  const x0=padL, x1=W-padR; const midX=(x0+x1)/2;
+  const maxAbs=Math.max(1.2, ...contrib.map(c=>Math.abs(c.value)));
+  const rowH=(H-16)/contrib.length;
+  g.font='12px sans-serif'; g.textBaseline='middle';
+  // zero axis
+  g.strokeStyle='#334155'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(midX,8); g.lineTo(midX,H-8); g.stroke();
+  contrib.forEach((c,i)=>{
+    const cy=8+rowH*(i+0.5);
+    const len=(Math.abs(c.value)/maxAbs)*((x1-x0)/2 - 6);
+    const toward = c.value>=0;
+    g.fillStyle = c.prior ? '#a78bfa' : (toward?'#60a5fa':'#f87171');
+    if(toward) g.fillRect(midX, cy-rowH*0.30, len, rowH*0.6);
+    else       g.fillRect(midX-len, cy-rowH*0.30, len, rowH*0.6);
+    // label
+    g.fillStyle = c.prior ? '#c4b5fd' : '#94a3b8';
+    g.textAlign='right'; g.fillText(c.label, padL-8, cy);
+    // value
+    g.fillStyle='#64748b'; g.textAlign=toward?'left':'right';
+    const tipX = toward? midX+len+4 : midX-len-4;
+    g.fillText((c.value>=0?'+':'')+c.value.toFixed(2), tipX, cy);
+  });
+  // header marks
+  g.fillStyle='#475569'; g.font='10px sans-serif';
+  g.textAlign='center'; g.fillText('← ham', x0+30, 6); g.fillText('spam →', x1-30, 6);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  TAB 2 — THE NAIVE GAUSSIAN  (Gaussian Naive Bayes boundary)
+// ════════════════════════════════════════════════════════════════
+const DMIN=0, DMAX=10;
+let gaussSeed=11;
+function txG(c){
+  const PAD={l:30,r:16,t:16,b:30}; const W=c.width,H=c.height;
+  const iw=W-PAD.l-PAD.r, ih=H-PAD.t-PAD.b, span=DMAX-DMIN;
+  return { W,H,PAD,
+    x:dx=>PAD.l+(dx-DMIN)/span*iw, y:dy=>PAD.t+(1-(dy-DMIN)/span)*ih,
+    ix:px=>DMIN+(px-PAD.l)/iw*span, iy:py=>DMIN+(1-(py-PAD.t)/ih)*span };
+}
+function makeGaussData(sep, rho, seed){
+  const r=rng(seed); const s=1.15;
+  const L=[[s,0],[rho*s, s*Math.sqrt(Math.max(1e-4,1-rho*rho))]];
+  const cx=5, cy=5;
+  const mA=[cx+sep, cy+sep], mB=[cx-sep, cy-sep];
+  const gen=(m,l)=>{ const pts=[]; for(let i=0;i<42;i++){ const z0=gauss(r),z1=gauss(r);
+      let x=m[0]+L[0][0]*z0+L[0][1]*z1, y=m[1]+L[1][0]*z0+L[1][1]*z1;
+      pts.push([Math.max(0.2,Math.min(9.8,x)),Math.max(0.2,Math.min(9.8,y)),l]); } return pts; };
+  return gen(mA,1).concat(gen(mB,0));
+}
+function fitGaussNB(data){
+  const stats={}; [0,1].forEach(c=>{
+    const pts=data.filter(p=>p[2]===c);
+    const mx=pts.reduce((a,p)=>a+p[0],0)/pts.length;
+    const my=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+    const vx=pts.reduce((a,p)=>a+(p[0]-mx)**2,0)/pts.length;
+    const vy=pts.reduce((a,p)=>a+(p[1]-my)**2,0)/pts.length;
+    stats[c]={mx,my,vx:Math.max(vx,0.05),vy:Math.max(vy,0.05),n:pts.length};
+  });
+  const ntot=data.length;
+  const disc=(c,x,y)=>{ const s=stats[c];
+    return Math.log(s.n/ntot)
+      -0.5*(Math.log(2*Math.PI*s.vx)+(x-s.mx)**2/s.vx)
+      -0.5*(Math.log(2*Math.PI*s.vy)+(y-s.my)**2/s.vy); };
+  return { stats, decision:(x,y)=>disc(1,x,y)-disc(0,x,y) };
+}
+function resampleGauss(){ gaussSeed=(Math.random()*1e9)|0; renderGauss(); }
+function renderGauss(){
+  const sep=parseFloat(document.getElementById('sep-slider').value);
+  const rho=parseFloat(document.getElementById('rho-slider').value);
+  document.getElementById('sep-val').textContent=sep.toFixed(1);
+  document.getElementById('rho-val').textContent=rho.toFixed(2);
+  const data=makeGaussData(sep,rho,gaussSeed);
+  const model=fitGaussNB(data);
+  const c=document.getElementById('g-canvas'); const t=txG(c); const g=clearCtx(c);
+
+  // filled regions + boundary via coarse grid
+  const nx=70, ny=62;
+  const xs=[], ys=[], vals=[];
+  for(let i=0;i<nx;i++) xs.push(t.PAD.l+i/(nx-1)*(t.W-t.PAD.l-t.PAD.r));
+  for(let j=0;j<ny;j++) ys.push(t.PAD.t+j/(ny-1)*(t.H-t.PAD.t-t.PAD.b));
+  for(let j=0;j<ny;j++){ vals[j]=[]; for(let i=0;i<nx;i++) vals[j][i]=model.decision(t.ix(xs[i]),t.iy(ys[j])); }
+  for(let j=0;j<ny-1;j++) for(let i=0;i<nx-1;i++){
+    g.fillStyle=vals[j][i]>=0?'rgba(96,165,250,0.13)':'rgba(248,113,113,0.13)';
+    g.fillRect(xs[i],ys[j],xs[i+1]-xs[i]+1,ys[j+1]-ys[j]+1);
+  }
+  // axes grid
+  g.strokeStyle='#1e2433'; g.lineWidth=1;
+  for(let v=DMIN;v<=DMAX;v+=2){ g.beginPath(); g.moveTo(t.x(v),t.y(DMIN)); g.lineTo(t.x(v),t.y(DMAX)); g.stroke();
+    g.beginPath(); g.moveTo(t.x(DMIN),t.y(v)); g.lineTo(t.x(DMAX),t.y(v)); g.stroke(); }
+  // boundary contour (marching squares at level 0)
+  g.strokeStyle='#22c55e'; g.lineWidth=2.4; g.beginPath();
+  for(let j=0;j<ny-1;j++) for(let i=0;i<nx-1;i++){
+    const v00=vals[j][i],v10=vals[j][i+1],v11=vals[j+1][i+1],v01=vals[j+1][i];
+    const x0=xs[i],x1=xs[i+1],y0=ys[j],y1=ys[j+1]; const pts=[];
+    const ed=(va,vb,ax,ay,bx,by)=>{ if((va<0)!==(vb<0)){ const tt=va/(va-vb); pts.push([ax+tt*(bx-ax),ay+tt*(by-ay)]); } };
+    ed(v00,v10,x0,y0,x1,y0); ed(v10,v11,x1,y0,x1,y1); ed(v11,v01,x1,y1,x0,y1); ed(v01,v00,x0,y1,x0,y0);
+    if(pts.length>=2){ g.moveTo(pts[0][0],pts[0][1]); g.lineTo(pts[1][0],pts[1][1]); }
+  }
+  g.stroke();
+  // axis-aligned ellipses (modelled density)
+  [0,1].forEach(cl=>{ const s=model.stats[cl];
+    g.strokeStyle = cl===1?'rgba(147,197,253,0.85)':'rgba(252,165,165,0.85)';
+    for(const k of [1,2]){
+      g.lineWidth=1.3; g.setLineDash([5,4]); g.beginPath();
+      const rx=k*Math.sqrt(s.vx), ry=k*Math.sqrt(s.vy);
+      for(let a=0;a<=Math.PI*2+0.01;a+=0.12){
+        const X=s.mx+rx*Math.cos(a), Y=s.my+ry*Math.sin(a);
+        const px=t.x(X), py=t.y(Y); if(a===0) g.moveTo(px,py); else g.lineTo(px,py);
+      }
+      g.stroke();
+    }
+    g.setLineDash([]);
+    // mean marker
+    g.strokeStyle = cl===1?'#93c5fd':'#fca5a5'; g.lineWidth=2;
+    const mpx=t.x(s.mx), mpy=t.y(s.my);
+    g.beginPath(); g.moveTo(mpx-6,mpy); g.lineTo(mpx+6,mpy); g.moveTo(mpx,mpy-6); g.lineTo(mpx,mpy+6); g.stroke();
+  });
+  // points
+  let correct=0;
+  data.forEach(p=>{
+    const px=t.x(p[0]), py=t.y(p[1]);
+    const pred=model.decision(p[0],p[1])>=0?1:0; if(pred===p[2]) correct++;
+    g.beginPath(); g.arc(px,py,4.5,0,2*Math.PI);
+    g.fillStyle=p[2]===1?'#60a5fa':'#f87171'; g.fill();
+    g.lineWidth=0.8; g.strokeStyle='rgba(255,255,255,0.4)'; g.stroke();
+  });
+  document.getElementById('g-acc').textContent=(100*correct/data.length).toFixed(0)+'%';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  TAB 3 — LAPLACE SMOOTHING  (zero-frequency rescue)
+// ════════════════════════════════════════════════════════════════
+// Outlook counts within class "No": Sunny=3, Overcast=0, Rain=2  (N=5, V=3)
+const OUTLOOK=[ {name:'Sunny', count:3, color:'#60a5fa'},
+                {name:'Overcast', count:0, color:'#f59e0b'},
+                {name:'Rain', count:2, color:'#34d399'} ];
+const N_NO=5, V_OUT=3;
+function renderSmooth(){
+  const alpha=parseFloat(document.getElementById('alpha-slider').value);
+  document.getElementById('alpha-val').textContent=alpha.toFixed(2);
+  const denom=N_NO+alpha*V_OUT;
+
+  document.getElementById('smooth-formula').innerHTML =
+    'P(value | No) = ( count + <b>'+alpha.toFixed(2)+'</b> ) / ( '+N_NO+' + <b>'+alpha.toFixed(2)+'</b>·'+V_OUT+' ) '+
+    '= ( count + <b>'+alpha.toFixed(2)+'</b> ) / <b>'+denom.toFixed(2)+'</b>';
+
+  const box=document.getElementById('smooth-bars'); box.innerHTML='';
+  OUTLOOK.forEach(o=>{
+    const p=(o.count+alpha)/denom;
+    const row=document.createElement('div'); row.className='sbar-row';
+    row.innerHTML =
+      '<div class="sbar-name">'+o.name+'</div>'+
+      '<div class="sbar-track"><div class="sbar-fill" style="width:'+(p*100).toFixed(1)+'%; background:'+o.color+'"></div></div>'+
+      '<div class="sbar-val">('+o.count+'+'+alpha.toFixed(2)+')/'+denom.toFixed(2)+' = '+p.toFixed(3)+'</div>';
+    box.appendChild(row);
+  });
+
+  const pOver=(0+alpha)/denom;
+  document.getElementById('sm-pover').textContent=pOver.toFixed(3);
+  // score(No) multiplier: prior(No)=5/14 times the four query likelihoods, using Overcast for outlook.
+  // Other smoothed likelihoods for the No class (illustrative, fixed query Cool/High/Strong):
+  const pCool=(1+alpha)/(N_NO+alpha*3);   // Temperature has 3 values, Cool count=1 in No
+  const pHigh=(4+alpha)/(N_NO+alpha*2);   // Humidity has 2 values, High count=4 in No
+  const pStrong=(3+alpha)/(N_NO+alpha*2); // Wind has 2 values, Strong count=3 in No
+  const score=(5/14)*pOver*pCool*pHigh*pStrong;
+  document.getElementById('sm-score').textContent = score===0 ? '0  (vetoed)' : score.toExponential(2);
+
+  const warn=document.getElementById('sm-warn'), ok=document.getElementById('sm-ok');
+  if(alpha<1e-9){ warn.style.display='block'; ok.style.display='none'; }
+  else          { warn.style.display='none'; ok.style.display='block'; }
+}
+
+// ── init ────────────────────────────────────────────────────────
+buildChips();
+wordOn[0]=true; wordOn[1]=true; document.querySelectorAll('#word-chips .chip')[0].classList.add('on');
+document.querySelectorAll('#word-chips .chip')[1].classList.add('on');
+renderSpam();
+renderGauss();
+renderSmooth();
+</script>
+</body>
+</html>
